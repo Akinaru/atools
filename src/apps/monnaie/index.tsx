@@ -8,6 +8,7 @@ import { readLedger } from "./server/store";
 import { VIEW_COOKIES } from "./server/view";
 import { GoalsView } from "./ui/GoalsView";
 import { LinesView } from "./ui/LinesView";
+import { SavingsView } from "./ui/SavingsView";
 import { MonthView } from "./ui/MonthView";
 import { SETTINGS_TABS, SettingsView } from "./ui/SettingsView";
 import { YearView } from "./ui/YearView";
@@ -30,6 +31,7 @@ async function Page({ path }: { path: string[] }) {
   if (section === "annee") return <YearView ledger={ledger} year={year && /^\d{4}$/.test(year) ? Number(year) : Number(today.slice(0, 4))} today={today} />;
   if (section === "objectifs") return <GoalsView ledger={ledger} />;
   if (section === "lignes") return <LinesView ledger={ledger} />;
+  if (section === "epargne") return <SavingsView ledger={ledger} month={month && MONTH_PATTERN.test(month) ? month : today.slice(0, 7)} today={today} />;
   if (section === "reglages") {
     const tab = SETTINGS_TABS.find((t) => t.key === (sub ?? ""));
     if (!tab) notFound();
@@ -56,6 +58,11 @@ async function title(path: string[]): Promise<string> {
     return name(`${year && /^\d{4}$/.test(year) ? year : today.slice(0, 4)} · L'année`);
   }
   if (section === "lignes") return name("Lignes");
+  if (section === "epargne") {
+    const month = jar.get(VIEW_COOKIES.month)?.value;
+    const shown = month && MONTH_PATTERN.test(month) ? month : today.slice(0, 7);
+    return name(`Épargne · ${monthName(shown)} ${shown.slice(0, 4)}`);
+  }
   if (section === "objectifs") return name("Objectifs");
   if (section === "reglages") {
     const tab = SETTINGS_TABS.find((t) => t.key === (sub ?? ""));

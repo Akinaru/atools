@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { categoryYear, dailySpending, detectRecurring } from "../insights";
-import { accountLevels, accountNamesOf, categoriesOf, personalLedger, formatMoney, formatSigned, KIND_LABELS, monthName, yearStats, type Ledger } from "../money";
+import { accountLevels, accountNamesOf, categoriesOf, personalLedger, formatMoney, monthShortName, formatSigned, KIND_LABELS, monthName, yearStats, type Ledger } from "../money";
 import { showYear } from "../server/actions";
 import { Panel, PanelTitle, Paper, Screen, Stamp, Tag } from "./kit";
 import { EntryEditor } from "./EntryEditor";
@@ -122,7 +122,13 @@ export function YearView({ ledger, year, today }: { ledger: Ledger; year: number
 
       <Panel className="mt-6">
         <PanelTitle aside={<Tag>niveau à la fin de chaque mois</Tag>}>Tes comptes</PanelTitle>
-        <AccountLevelsChart months={levelMonths} levels={accountLevels(ledger, levelMonths, today)} />
+        <AccountLevelsChart
+          points={levelMonths.slice(1).map((m) => ({ label: monthShortName(m).replace(".", ""), title: `Fin ${monthName(m)}` }))}
+          levels={accountLevels(ledger, levelMonths, today)}
+          storageKey="monnaie:accounts-hidden"
+          views
+          since="janvier"
+        />
       </Panel>
 
       {/* The lines in the hover cards open in the edit dialog. */}

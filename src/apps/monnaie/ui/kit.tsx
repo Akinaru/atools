@@ -12,6 +12,7 @@ export const BASE = "/apps/monnaie";
 const NAV = [
   { key: "mois", label: "Ce mois", href: BASE },
   { key: "annee", label: "L'année", href: `${BASE}/annee` },
+  { key: "epargne", label: "Épargne", href: `${BASE}/epargne` },
   { key: "lignes", label: "Lignes", href: `${BASE}/lignes` },
   { key: "objectifs", label: "Objectifs", href: `${BASE}/objectifs` },
   { key: "reglages", label: "Réglages", href: `${BASE}/reglages` },

@@ -255,8 +255,8 @@ export function YearFlowChart({ months, current }: { months: YearMonth[]; curren
             <p className="mn-punch mb-1 text-base capitalize">{monthName(months[hover].month)}</p>
             {months[hover].hasData ? (
               <>
-                {SERIES.map((s) => (
-                  <p key={s.key} className={`flex items-center justify-between gap-4 font-semibold ${active.has(s.key) ? "" : "opacity-45"}`}>
+                {SERIES.filter((s) => active.has(s.key)).map((s) => (
+                  <p key={s.key} className="flex items-center justify-between gap-4 font-semibold">
                     <span className="flex items-center gap-2">
                       <span className="h-2.5 w-2.5 border border-[var(--mn-ink)]" style={{ background: s.color }} />
                       {s.label}
@@ -283,8 +283,24 @@ const ACCOUNT_COLORS = ["#e8e8ee", "#fec83e", "#5ee08a", "#4fa3ff", "#c58cff", "
  * Level of each account at the end of every month of the year, and their total. `months` starts with the
  * December before (the level at the start of the year); `levels` has one value per month of `months`.
  */
-export function AccountLevelsChart({ months, levels }: { months: string[]; levels: AccountLevels[] }) {
-  const [hidden, setHidden] = useStoredSet<string>("monnaie:accounts-hidden", []);
+export function AccountLevelsChart({
+  points,
+  levels,
+  storageKey,
+  views: withViews = false,
+  since,
+}: {
+  /** One per point of the x axis (a month end, a day); each level has one more value before them, the start. */
+  points: { label: string; title: string }[];
+  levels: AccountLevels[];
+  /** Where the hidden accounts are remembered in this browser. */
+  storageKey: string;
+  /** Offer the Tout / Épargne / Quotidien shortcuts. */
+  views?: boolean;
+  /** "janvier", "le 1er" : what the cards compare with. */
+  since: string;
+}) {
+  const [hidden, setHidden] = useStoredSet<string>(storageKey, []);
   const accounts = levels.map((l, i) => ({ ...l, color: ACCOUNT_COLORS[i % ACCOUNT_COLORS.length], total: false }));
   const counted = accounts.filter((a) => !hidden.has(a.id));
   const series = [
@@ -298,7 +314,7 @@ export function AccountLevelsChart({ months, levels }: { months: string[]; level
       color: "var(--mn-accent)",
       total: true,
       // The accounts shown only; unknown as soon as one of them is unknown.
-      values: months.map((_, i) => (counted.every((l) => l.values[i] !== null) ? counted.reduce((n, l) => n + (l.values[i] ?? 0), 0) : null)),
+      values: levels[0].values.map((_, i) => (counted.every((l) => l.values[i] !== null) ? counted.reduce((n, l) => n + (l.values[i] ?? 0), 0) : null)),
     },
   ];
   // Savings: the livrets and the business accounts, where money is kept. Everyday: the cards you pay with.
@@ -319,7 +335,10 @@ export function AccountLevelsChart({ months, levels }: { months: string[]; level
   const W = 960;
   const H = 300;
   const PAD = 84;
-  const slot = (W - PAD - 12) / 12;
+  const slot = (W - PAD - 12) / points.length;
+  // Many points (the days of a month): a label every few, dots only where the pointer is.
+  const every = Math.ceil(points.length / 12);
+  const dense = points.length > 16;
   const values = shown.flatMap((s) => s.values.slice(1).filter((v): v is number => v !== null));
   const top = Math.max(1, ...values);
   const bottom = Math.min(0, ...values);
@@ -336,6 +355,7 @@ export function AccountLevelsChart({ months, levels }: { months: string[]; level
 
   return (
     <div className="grid gap-6">
+      {withViews && (
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex border-2 border-[var(--mn-ink)] bg-white" role="group" aria-label="Quels comptes">
           {views.map((v) => (
@@ -355,6 +375,7 @@ export function AccountLevelsChart({ months, levels }: { months: string[]; level
           {view === "savings" ? "Livrets et comptes pro : l'argent mis de côté." : view === "everyday" ? "Les comptes du quotidien, ceux avec lesquels tu paies." : "Ou choisis compte par compte ↓"}
         </span>
       </div>
+      )}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Comptes affichés">
         {series.map((s) => (
           <span key={s.id} onPointerEnter={() => setFocus(s.id)} onPointerLeave={() => setFocus(null)}>
@@ -363,7 +384,7 @@ export function AccountLevelsChart({ months, levels }: { months: string[]; level
         ))}
       </div>
       <div className="relative">
-        <svg viewBox={`0 0 ${W} ${H + 30}`} className="w-full overflow-visible" role="img" aria-label="Niveau des comptes à la fin de chaque mois" onPointerLeave={() => setHover(null)}>
+        <svg viewBox={`0 0 ${W} ${H + 30}`} className="w-full overflow-visible" role="img" aria-label="Niveau des comptes" onPointerLeave={() => setHover(null)}>
           {[0, 0.25, 0.5, 0.75, 1].map((f) => {
             const v = Math.round(bottom + (top - bottom) * f);
             return (
@@ -376,12 +397,14 @@ export function AccountLevelsChart({ months, levels }: { months: string[]; level
             );
           })}
           {bottom < 0 && <line x1={PAD} x2={W - 12} y1={y(0)} y2={y(0)} stroke="rgba(255,255,255,0.3)" />}
-          {months.slice(1).map((m, i) => (
-            <g key={m} onPointerEnter={() => setHover(i + 1)}>
+          {points.map((p, i) => (
+            <g key={i} onPointerEnter={() => setHover(i + 1)}>
               <rect x={PAD + slot * i} y={0} width={slot} height={H} fill={hover === i + 1 ? "rgba(255,255,255,0.06)" : "transparent"} />
-              <text x={x(i)} y={H + 22} textAnchor="middle" fontSize="14" fontWeight="700" fill={series[0].values[i + 1] === null ? "#4a4c5c" : "#9a9cab"}>
-                {short(m)}
-              </text>
+              {i % every === 0 && (
+                <text x={x(i)} y={H + 22} textAnchor="middle" fontSize="14" fontWeight="700" fill={series[0].values[i + 1] === null ? "#4a4c5c" : "#9a9cab"}>
+                  {p.label}
+                </text>
+              )}
             </g>
           ))}
           {shown.map((s) => {
@@ -400,7 +423,7 @@ export function AccountLevelsChart({ months, levels }: { months: string[]; level
                   className={s.total ? "" : "mn-draw"}
                 />
                 {points.map(([px, py], i) => (
-                  <circle key={i} cx={px} cy={py} r={hover === i + 1 ? 6 : 3.5} fill={s.color} stroke="var(--mn-ink)" strokeWidth="2" />
+                  <circle key={i} cx={px} cy={py} r={hover === i + 1 ? (dense ? 5 : 6) : dense ? 0 : 3.5} fill={s.color} stroke="var(--mn-ink)" strokeWidth="2" />
                 ))}
               </g>
             );
@@ -410,14 +433,15 @@ export function AccountLevelsChart({ months, levels }: { months: string[]; level
         {hover !== null && (
           <div
             className="pointer-events-none absolute top-0 z-10 min-w-64 border-[3px] border-[var(--mn-ink)] bg-white px-3 py-2 text-sm text-[var(--mn-ink)] shadow-[4px_4px_0_var(--mn-ink)]"
-            style={{ left: `${(x(hover - 1) / W) * 100}%`, transform: hover > 8 ? "translateX(calc(-100% - 16px)) rotate(-1deg)" : "translateX(16px) rotate(1deg)" }}
+            style={{ left: `${(x(hover - 1) / W) * 100}%`, transform: hover > points.length * 0.66 ? "translateX(calc(-100% - 16px)) rotate(-1deg)" : "translateX(16px) rotate(1deg)" }}
           >
-            <p className="mn-punch mb-1 text-base">Fin {monthName(months[hover])}</p>
-            {series.map((s) => {
+            <p className="mn-punch mb-1 text-base">{points[hover - 1].title}</p>
+            {/* Only the accounts on the chart. */}
+            {shown.map((s) => {
               const v = s.values[hover];
               const before = s.values[hover - 1];
               return (
-                <p key={s.id} className={`flex items-center justify-between gap-4 font-semibold ${hidden.has(s.id) ? "opacity-45" : ""} ${s.total ? "mt-1 border-t-2 border-dashed border-zinc-200 pt-1" : ""}`}>
+                <p key={s.id} className={`flex items-center justify-between gap-4 font-semibold ${s.total ? "mt-1 border-t-2 border-dashed border-zinc-200 pt-1" : ""}`}>
                   <span className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 border border-[var(--mn-ink)]" style={{ background: s.color }} />
                     {s.name}
@@ -435,7 +459,7 @@ export function AccountLevelsChart({ months, levels }: { months: string[]; level
         )}
       </div>
 
-      {/* The year of each account: from the start of the year to its last known month. */}
+      {/* Each account over the period: from its start to its last known point. */}
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {series.map((s) => {
           const end = last(s);
@@ -463,10 +487,10 @@ export function AccountLevelsChart({ months, levels }: { months: string[]; level
               <span className="text-sm text-[var(--mn-muted)]">
                 {value !== null && start !== null ? (
                   <>
-                    <b className={value >= start ? "text-emerald-400" : "text-[var(--mn-red)]"}>{formatSigned(value - start)}</b> depuis janvier
+                    <b className={value >= start ? "text-emerald-400" : "text-[var(--mn-red)]"}>{formatSigned(value - start)}</b> depuis {since}
                   </>
                 ) : (
-                  "pas de niveau connu en début d'année"
+                  "pas de niveau connu au départ"
                 )}
               </span>
             </li>

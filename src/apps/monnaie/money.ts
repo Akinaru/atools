@@ -600,8 +600,16 @@ export type AccountLevels = {
  * not attributed to a livret when there are some. Months after `today` are null.
  */
 export function accountLevels(ledger: Ledger, months: string[], today: string): AccountLevels[] {
-  const ends = months.map((m) => `${m}-${String(daysInMonth(m)).padStart(2, "0")}`);
-  const known = (i: number) => months[i] <= monthOf(today);
+  // The current month stops at today; later months are unknown.
+  const dates = months.map((m) => {
+    const end = `${m}-${String(daysInMonth(m)).padStart(2, "0")}`;
+    return m > monthOf(today) ? null : end > today ? today : end;
+  });
+  return levelsAt(ledger, dates, today);
+}
+
+/** The level of every account at the end of each of `dates` (YYYY-MM-DD, or null for unknown), as in accountLevels. */
+export function levelsAt(ledger: Ledger, dates: (string | null)[], today: string): AccountLevels[] {
   const savingsAt = (end: string, livret: string) =>
     ledger.entries.reduce((n, e) => (e.kind === "savings" && (e.livret ?? "") === livret && e.date <= end ? n + savingsDelta(e) : n), 0);
   const flowAt = (end: string, account: string) => ledger.entries.reduce((n, e) => (balanceDate(e) <= end ? n + accountFlow(e, account) : n), 0);
@@ -609,22 +617,31 @@ export function accountLevels(ledger: Ledger, months: string[], today: string): 
   const sixMonthsAgo = `${shiftMonth(monthOf(today), -6)}-01`;
   const closed = (id: string, livret: boolean, balance: Cents) =>
     balance === 0 && !ledger.entries.some((e) => (livret ? e.livret === id : accountOf(e) === id || e.to === id) && e.date >= sixMonthsAgo);
-  const now = (values: (Cents | null)[]) => values.findLast((v) => v !== null) ?? 0;
+  const now = (livret: boolean, id: string, start: Cents) => start + (livret ? savingsAt(today, id) : flowAt(today, id));
+  const at = (value: (date: string) => Cents) => dates.map((date) => (date === null ? null : value(date)));
   const levels: AccountLevels[] = [
-    { ...MAIN_ACCOUNT, type: "courant", closed: false, values: ends.map((end, i) => (known(i) ? accountBalanceAt(ledger, end > today ? today : end) : null)) },
-    ...ledger.accounts.map((a) => {
-      const values = ends.map((end, i) => (known(i) ? (a.start ?? 0) + flowAt(end, a.id) : null));
-      return { ...a, type: "courant" as const, closed: closed(a.id, false, now(values)), values };
-    }),
-    ...ledger.savingsAccounts.map((a) => {
-      const values = ends.map((end, i) => (known(i) ? (a.start ?? 0) + savingsAt(end, a.id) : null));
-      return { ...a, type: "livret" as const, personal: true, closed: closed(a.id, true, now(values)), values };
-    }),
+    { ...MAIN_ACCOUNT, type: "courant", closed: false, values: dates.map((date) => (date === null ? null : accountBalanceAt(ledger, date))) },
+    ...ledger.accounts.map((a) => ({
+      ...a,
+      type: "courant" as const,
+      closed: closed(a.id, false, now(false, a.id, a.start ?? 0)),
+      values: at((date) => (a.start ?? 0) + flowAt(date, a.id)),
+    })),
+    ...ledger.savingsAccounts.map((a) => ({
+      ...a,
+      type: "livret" as const,
+      personal: true,
+      closed: closed(a.id, true, now(true, a.id, a.start ?? 0)),
+      values: at((date) => (a.start ?? 0) + savingsAt(date, a.id)),
+    })),
   ];
-  const loose = ends.map((end, i) => (known(i) ? ledger.settings.savingsStart + savingsAt(end, "") : null));
+  const loose = at((date) => ledger.settings.savingsStart + savingsAt(date, ""));
   if (loose.some((v) => v)) levels.push({ id: "", name: "Épargne sans livret", emoji: "🪙", type: "livret", personal: true, closed: false, values: loose });
   return levels;
 }
+
+/** Where money is kept rather than spent: the livrets still open and the business accounts. */
+export const isSavingsAccount = (level: Pick<AccountLevels, "type" | "personal" | "closed">) => !level.closed && (level.type === "livret" || !level.personal);
 
 /** Savings account money not assigned to a goal yet (negative when the goals ask for more than the livret holds). */
 export const freeMoney = (ledger: Ledger): Cents => savingsBalance(ledger) - ledger.goals.reduce((n, g) => n + g.saved, 0);
