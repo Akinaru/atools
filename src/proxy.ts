@@ -12,6 +12,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except the API, the login page, Next internals and public assets.
-  matcher: ["/((?!api(?:/|$)|login(?:/|$)|_next/|favicon.ico|assets/).*)"],
+  // Everything except the API, the login page, Next internals and public assets. `.well-known` answers 404
+  // instead of the login redirect: MCP clients probe it for OAuth, and a redirect to HTML breaks their setup.
+  matcher: ["/((?!api(?:/|$)|login(?:/|$)|_next/|\\.well-known/|favicon.ico|assets/).*)"],
 };
