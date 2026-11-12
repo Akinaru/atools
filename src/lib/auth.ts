@@ -19,6 +19,15 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/**
+ * ATOOLS_MCP_TOKEN: secret in the URL of the read-only MCP endpoint (/api/mcp/<token>). At least 24
+ * characters, else the endpoint is off.
+ */
+export function isMcpToken(given: string): boolean {
+  const token = process.env.ATOOLS_MCP_TOKEN;
+  return !!token && token.length >= 24 && safeEqual(given, token);
+}
+
 const isProduction = () => process.env.NODE_ENV === "production";
 
 /** True when the UI needs no login (development without ATOOLS_PASSWORD). */

@@ -140,6 +140,17 @@ curl -X PUT -H "Authorization: Bearer $ATOOLS_API_KEY" -H "If-Match: $(grep -i '
   --data-binary @ledger.json https://atools.akinaru.fr/api/monnaie/backup.json
 ```
 
+### MCP en lecture seule (`/api/mcp/<ATOOLS_MCP_TOKEN>`)
+
+Serveur MCP (Streamable HTTP, sans état) pour qu'un assistant (ChatGPT, Claude) lise et commente Monnaie. Aucun outil n'écrit. Le secret est dans l'URL, car ChatGPT ne sait pas envoyer d'en-tête : `ATOOLS_MCP_TOKEN` (24 caractères minimum, `openssl rand -hex 32`). Sans cette variable, ou avec un mauvais jeton, la route répond 404 ; 20 essais ratés par minute et par IP au maximum. Montants en euros.
+
+| Outil | Rôle |
+| --- | --- |
+| `monnaie_overview` | Soldes des comptes et livrets, objectifs, dettes, budgets, récurrents, catégories |
+| `monnaie_entries` | Lignes filtrées (`from`, `to`, `kinds`, `category`, `account`, `livret`, `text`, `person`, `minAmount`, `maxAmount`, `regret`), tri `date` ou `amount`, pagination |
+| `monnaie_stats` | Mêmes filtres : totaux par mois, par catégorie, par libellé |
+| `monnaie_cashflow` | Par mois : revenus, plaisir, charges, épargne, taux d'épargne |
+
 ## Déploiement (Coolify)
 
 Le `Dockerfile` produit une image autonome (Next `output: "standalone"`).
