@@ -73,6 +73,7 @@ const entryFromForm = (formData: FormData) => ({
   account: text(formData, "account"),
   to: text(formData, "to"),
   livret: text(formData, "livret"),
+  pending: formData.get("pending") === "on",
 });
 
 export async function saveEntry(_prev: FormState, formData: FormData): Promise<FormState> {

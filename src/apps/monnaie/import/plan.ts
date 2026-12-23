@@ -11,7 +11,7 @@ import type { BankFile, BankOperation } from "./types";
 export type ImportTarget = { type: "account" | "livret"; id: string };
 
 /** The line an operation was matched with: the same money, already recorded from the other account. */
-export type Twin = { id: string; label: string; date: string; kind: Entry["kind"]; account: string; to?: string; livret?: string };
+export type Twin = { id: string; label: string; date: string; kind: Entry["kind"]; account: string; to?: string; livret?: string; pending?: boolean };
 
 export type PlannedRow = BankOperation & {
   /** Normalized label, what rules match. */
@@ -75,6 +75,36 @@ function findTwin(entries: Entry[], op: BankOperation, target: ImportTarget, fil
   return entries.filter(fits).sort((a, b) => Math.abs(day(a.date) - day(op.date)) - Math.abs(day(b.date) - day(op.date)))[0];
 }
 
+/**
+ * The pending line ("en cours") each operation turns out to be. The same amount first, on close days (or further
+ * apart with the same label); then the same label with another amount, as fuel or a hotel may end up.
+ */
+function settledBy(entries: Entry[], operations: BankOperation[], target: ImportTarget): Map<string, Entry> {
+  const found = new Map<string, Entry>();
+  if (target.type === "livret") return found;
+  const waiting = new Set(entries.filter((e) => e.pending && (accountOf(e) === target.id || e.to === target.id)));
+  const pass = (fits: (gap: number, sameLabel: boolean, flow: Cents, op: BankOperation) => boolean) => {
+    for (const op of operations) {
+      if (found.has(op.importId)) continue;
+      const label = normalizeBankLabel(op.label);
+      const gap = (e: Entry) => Math.abs(day(e.date) - day(op.date));
+      const [best] = [...waiting]
+        .filter((e) => {
+          const own = normalizeBankLabel(e.label);
+          return fits(gap(e), !!own && (label.includes(own) || own.includes(label)), accountFlow(e, target.id), op);
+        })
+        .sort((a, b) => gap(a) - gap(b));
+      if (!best) continue;
+      waiting.delete(best);
+      found.set(op.importId, best);
+    }
+  };
+  pass((gap, same, flow, op) => same && flow === op.amount && gap <= 10);
+  pass((gap, _same, flow, op) => flow === op.amount && gap <= 2);
+  pass((gap, same, flow, op) => same && flow > 0 === op.amount > 0 && gap <= 1);
+  return found;
+}
+
 /** Balance of the target at the end of `date`, from what is recorded. */
 function balanceAt(ledger: Ledger, target: ImportTarget, date: string): Cents | null {
   if (target.type === "livret") {
@@ -90,15 +120,16 @@ export function planImport(ledger: Ledger, file: BankFile, target: ImportTarget)
   const known = new Set(ledger.entries.flatMap(idsOf));
   const fileIds = new Set(file.operations.map((op) => op.importId));
   const history = historyOf(ledger.entries, target.id);
-  const used = new Set<string>();
+  const settled = settledBy(ledger.entries, file.operations.filter((op) => !known.has(op.importId)), target);
+  const used = new Set<string>([...settled.values()].map((e) => e.id));
   const rows = file.operations.map((op): PlannedRow => {
     const match = normalizeBankLabel(op.label);
     const suggestion = suggestFor(op, ledger, target, history);
     if (known.has(op.importId)) return { ...op, match, status: "known", suggestion };
-    const twin = findTwin(ledger.entries, op, target, fileIds, used);
+    const twin = settled.get(op.importId) ?? findTwin(ledger.entries, op, target, fileIds, used);
     if (!twin) return { ...op, match, status: "new", suggestion };
     used.add(twin.id);
-    return { ...op, match, status: "twin", suggestion, twin: { id: twin.id, label: twin.label, date: twin.date, kind: twin.kind, account: accountOf(twin), to: twin.to, livret: twin.livret } };
+    return { ...op, match, status: "twin", suggestion, twin: { id: twin.id, label: twin.label, date: twin.date, kind: twin.kind, account: accountOf(twin), to: twin.to, livret: twin.livret, pending: twin.pending } };
   });
   const last = file.operations.at(-1)!;
   const first = file.operations[0];
@@ -107,7 +138,7 @@ export function planImport(ledger: Ledger, file: BankFile, target: ImportTarget)
     rows,
     from: first.date,
     to: last.date,
-    balanceBefore: balanceAt(ledger, target, last.bookedDate),
+    balanceBefore: balanceAt({ ...ledger, entries: ledger.entries.filter((e) => !e.pending) }, target, last.bookedDate),
     fileBalance: last.balance ?? null,
     start: !hasLines && target.id !== MAIN_ACCOUNT.id && first.balance !== undefined ? first.balance - first.amount : null,
     checkpoints:

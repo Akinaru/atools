@@ -133,6 +133,7 @@ export type EntryInput = {
   account?: unknown;
   to?: unknown;
   livret?: unknown;
+  pending?: unknown;
 };
 
 /** Validates a line against the ledger's categories and savings accounts. */
@@ -161,6 +162,7 @@ function checkEntry(input: EntryInput, ledger: Ledger, categories: Categories = 
     account: account && account !== MAIN_ACCOUNT.id ? account : undefined,
     to: to || undefined,
     livret: livret || undefined,
+    pending: input.pending === true || undefined,
   };
 }
 
@@ -192,7 +194,7 @@ export function patchEntry(id: string, patch: Partial<EntryInput>): Promise<Entr
   return update((ledger) => {
     const entry = ledger.entries.find((e) => e.id === id);
     if (!entry) throw new LedgerError("Ligne introuvable.");
-    const fields = ["kind", "amount", "label", "category", "date", "note", "regret", "person", "account", "to", "livret"] as const;
+    const fields = ["kind", "amount", "label", "category", "date", "note", "regret", "person", "account", "to", "livret", "pending"] as const;
     const input: EntryInput = { ...entry };
     for (const key of fields) if (key in patch) input[key] = patch[key];
     const checked = checkEntry(input, ledger);
@@ -416,7 +418,7 @@ export function applyImport(target: { type: "account" | "livret"; id: string }, 
     const known = new Set(ledger.entries.flatMap((e) => [e.importId, e.pocketImportId].filter(Boolean)));
     const result: ImportResult = { added: 0, linked: 0, ignored: 0, skipped: 0, rules: 0 };
     const additions: Entry[] = [];
-    const links: [Entry, string][] = [];
+    const links: [Entry, string, ImportRow][] = [];
     const learned: ImportRule[] = [];
 
     rows.forEach((row, i) => {
@@ -436,7 +438,7 @@ export function applyImport(target: { type: "account" | "livret"; id: string }, 
       if (row.action === "link") {
         const twin = ledger.entries.find((e) => e.id === row.twin);
         if (!twin || (twin.importId && twin.pocketImportId)) fail("la ligne à rattacher n'est plus libre, relance l'analyse.");
-        links.push([twin!, importId]);
+        links.push([twin!, importId, row]);
         return;
       }
       if (row.action !== "add") fail("action inconnue.");
@@ -476,7 +478,15 @@ export function applyImport(target: { type: "account" | "livret"; id: string }, 
       }
     });
 
-    for (const [twin, importId] of links) {
+    for (const [twin, importId, row] of links) {
+      if (twin.pending) {
+        // It went through: the bank's date and amount are the right ones.
+        delete twin.pending;
+        if (typeof row.amount === "number" && Number.isInteger(row.amount) && row.amount > 0) twin.amount = checkAmount(row.amount);
+        if (typeof row.date === "string" && isValidDate(row.date)) twin.date = row.date;
+        if (typeof row.bookedDate === "string" && isValidDate(row.bookedDate)) twin.bookedDate = row.bookedDate;
+        if (typeof row.match === "string" && row.match) twin.bankLabel = row.match.slice(0, 120);
+      }
       // The side that was missing gets this operation's id; a livret move learns its livret.
       if (twin.importId) twin.pocketImportId = importId;
       else twin.importId = importId;

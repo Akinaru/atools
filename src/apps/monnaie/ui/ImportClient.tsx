@@ -155,13 +155,15 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
   const topCategories = [...byCategory.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 6);
   // The main account's balance follows the checkpoints: only lines after the last one move it; the others change gaps.
   const lastCheckpoint = plan.checkpoints.at(-1)?.date;
-  const moving = added.filter((d) => !lastCheckpoint || d.row.bookedDate > lastCheckpoint);
+  // A pending line that went through moves the bank's balance only now.
+  const landed = drafts.filter((d) => d.action === "link" && d.row.twin?.pending);
+  const moving = [...added, ...landed].filter((d) => !lastCheckpoint || d.row.bookedDate > lastCheckpoint);
   const after = plan.balanceBefore === null ? null : plan.balanceBefore + (plan.start ?? 0) + moving.reduce((n, d) => n + d.row.amount, 0);
   const gap = after !== null && plan.fileBalance !== null ? after - plan.fileBalance : null;
   const checks = plan.checkpoints
     .filter((c) => c.expected !== null && c.date >= plan.from && c.previous! <= plan.to)
     .map((c) => {
-      const between = added.filter((d) => d.row.bookedDate > c.previous! && d.row.bookedDate <= c.date).reduce((n, d) => n + d.row.amount, 0);
+      const between = [...added, ...landed].filter((d) => d.row.bookedDate > c.previous! && d.row.bookedDate <= c.date).reduce((n, d) => n + d.row.amount, 0);
       return { date: c.date, before: c.balance - c.expected!, after: c.balance - c.expected! - between };
     });
   const rules = drafts.filter((d) => d.remember).length;
@@ -555,7 +557,7 @@ function TwinRow({ draft: d, names, onChange }: { draft: Draft; names: AccountNa
           {d.row.label}
         </p>
         <p className="truncate text-xs text-[var(--mn-accent)]">
-          🔗 même opération que « {twin.label} » du {shortDate(twin.date)} · {where}
+          🔗 {twin.pending ? "l'opération en cours" : "même opération que"} « {twin.label} » du {shortDate(twin.date)}{twin.pending ? ", maintenant passée" : ` · ${where}`}
         </p>
       </div>
       <span className={`mn-display text-right text-xl ${d.row.amount < 0 ? "" : "!text-[var(--mn-good)]"}`}>{formatSigned(d.row.amount)}</span>

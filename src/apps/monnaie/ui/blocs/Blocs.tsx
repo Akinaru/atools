@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
-import { dayMonth, daysInMonth, formatMoney, formatSigned, getCategory, monthName, monthOf, monthShortName, savingsDelta, shiftMonth, signedAmount, type AccountNames, type Categories, type Cents, type DebtBalance, type Entry } from "../../money";
+import { accountFlow, dayMonth, daysInMonth, formatMoney, formatSigned, getCategory, MAIN_ACCOUNT, monthName, monthOf, monthShortName, savingsDelta, shiftMonth, signedAmount, type AccountNames, type Categories, type Cents, type DebtBalance, type Entry } from "../../money";
 import { isTyping } from "@/components/console/sound";
 import { addRecurringToMonth, showMonth } from "../../server/actions";
 import { EntryDialog } from "../EntryDialog";
@@ -37,7 +37,7 @@ const isWhole = (bucket: Bucket) => bucket === "total" || bucket === "reste";
 const isSameMonth = (month: string, date: string) => date.startsWith(month);
 const spentAt = (f: Flow, d: number) => f.totals[d].plaisir + f.totals[d].charges;
 
-type Account = { id: string; name: string; emoji: string; /** End of the month before the first one shown, then of each month. */ values: (Cents | null)[] };
+type Account = { id: string; name: string; emoji: string; tracked?: boolean; /** End of the month before the first one shown, then of each month. */ values: (Cents | null)[] };
 type Tracked = { id: string; name: string; emoji: string; points: { date: string; value: Cents; change: Cents }[] };
 
 export function Blocs({
@@ -80,6 +80,7 @@ export function Blocs({
   const [peek, setPeek] = useState<string | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [pin, setPin] = useState<number | null>(null);
+  const [onlyWaiting, setOnlyWaiting] = useState(false);
   const [end, setEnd] = useState<Cents | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const [moving, startTransition] = useTransition();
@@ -118,6 +119,7 @@ export function Blocs({
 
   const choose = (to: Bucket) => {
     setBucket(to);
+    setOnlyWaiting(false);
     setEnd(null);
     setCategory(null);
     setPeek(null);
@@ -128,6 +130,7 @@ export function Blocs({
     startTransition(() => showMonth(isSameMonth(to, today) ? null : to));
     if (!months.includes(to)) return;
     setMonth(to);
+    setOnlyWaiting(false);
     setHover(null);
     setPin(null);
     setEnd(null);
@@ -147,7 +150,7 @@ export function Blocs({
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
-  const filtered = category !== null || pin !== null || bucket !== "total";
+  const filtered = category !== null || pin !== null || onlyWaiting || bucket !== "total";
   useEffect(() => {
     if (!filtered) return;
     const onKey = (event: KeyboardEvent) => {
@@ -157,6 +160,7 @@ export function Blocs({
       event.stopPropagation();
       setCategory(null);
       setPin(null);
+      setOnlyWaiting(false);
       setBucket("total");
     };
     window.addEventListener("keydown", onKey, true);
@@ -168,6 +172,14 @@ export function Blocs({
     const until = `${month}-${String(known).padStart(2, "0")}`;
     return entries.reduce((n, e) => (e.kind === "passage" && e.date <= until ? n + signedAmount(e) : n), 0);
   }, [entries, month, known]);
+
+  // Seen at the bank, not booked yet, whatever the month.
+  const waiting = useMemo(() => {
+    const list = entries.filter((e) => e.pending);
+    const main = accounts.find((a) => a.id === MAIN_ACCOUNT.id)?.values.at(-1);
+    const onMain = list.reduce((n, e) => n + accountFlow(e, MAIN_ACCOUNT.id), 0);
+    return { list, onMain, atBank: main == null ? null : main - onMain, old: list.filter((e) => (Date.parse(today) - Date.parse(e.date)) / 86_400_000 > 10).length };
+  }, [entries, accounts, today]);
 
   const label = shownCategory ? flow.slots.find((s) => mark(s.bucket, s.category.id) === shownCategory)?.category.label : null;
   const chartBucket: Bucket = shownCategory ? (shownCategory.split("/")[0] as Bucket) : bucket;
@@ -228,6 +240,21 @@ export function Blocs({
 
           <Tiles budget={budget} flow={flow} past={past} day={day} now={now} open={isCurrent} bucket={bucket} live={hover !== null} onChoose={choose} />
 
+          {isCurrent && waiting.list.length > 0 && (
+            <div className="bl-notice">
+              <p>
+                <b>
+                  {waiting.list.length} opération{waiting.list.length > 1 ? "s" : ""} en cours : {formatSigned(waiting.list.reduce((n, e) => n + signedAmount(e), 0))}
+                </b>
+                , déjà dans ton bilan.
+                {waiting.atBank !== null && waiting.onMain !== 0 && ` Ta banque affiche ${formatMoney(waiting.atBank)}, il y aura ${formatMoney(waiting.atBank + waiting.onMain)}.`}
+                {waiting.old > 0 && ` ${waiting.old} attend${waiting.old > 1 ? "ent" : ""} depuis plus de 10 jours : à supprimer si l'achat n'est jamais passé.`}
+              </p>
+              <button type="button" className="mn-btn mn-btn--dark mn-btn--sm" aria-pressed={onlyWaiting} onClick={() => setOnlyWaiting(!onlyWaiting)}>
+                {onlyWaiting ? "Toutes les lignes" : "Voir"}
+              </button>
+            </div>
+          )}
           {passing !== 0 && (
             <div className="bl-notice">
               <p>
@@ -275,7 +302,7 @@ export function Blocs({
 
             <CategoryCard budgets={budgets} flow={flow} past={past} day={day} bucket={bucket} selected={category} onPeek={setPeek} onSelect={(id) => setCategory(id === category ? null : id)} />
             <Calendar flow={flow} known={known} day={day} bucket={chartBucket} category={shownCategory} onDay={setHover} onPin={(d) => setPin(d === pin || d === known ? null : d)} />
-            <Lines flow={flow} categories={categories} day={pin} bucket={bucket} category={category} title={label && category ? label : null} onClear={filtered ? () => { choose("total"); setPin(null); } : null} />
+            <Lines waiting={onlyWaiting ? waiting.list : null} flow={flow} categories={categories} day={pin} bucket={bucket} category={category} title={label && category ? label : null} onClear={filtered ? () => { choose("total"); setPin(null); } : null} />
 
             <Months flows={months.map((m) => flows.get(m)!)} month={month} bucket={bucket} wide={tracked.length === 0} onOpen={(m) => { goTo(m); page.current?.scrollIntoView({ behavior: "smooth" }); }} />
             {tracked.map((t) => (
@@ -357,7 +384,7 @@ function Tiles({ budget, flow, past, day, now, open, bucket, live, onChoose }: {
 
 function Accounts({ accounts, index, months, checkpoint, isCurrent }: { accounts: Account[]; index: number; months: string[]; checkpoint: string | null; isCurrent: boolean }) {
   const [on, setOn] = useState<string | null>(null);
-  const rows = accounts.map((a) => ({ ...a, value: a.values[index] ?? 0, change: (a.values[index] ?? 0) - (a.values[index - 1] ?? 0) })).sort((a, b) => b.value - a.value);
+  const rows = accounts.map((a) => ({ ...a, value: a.values[index] ?? 0, change: (a.values[index] ?? 0) - (a.values[index - 1] ?? 0) })).sort((a, b) => Number(!!a.tracked) - Number(!!b.tracked) || b.value - a.value);
   const totals = accounts[0]?.values.map((_, i) => accounts.reduce((n, a) => n + (a.values[i] ?? 0), 0)) ?? [];
   const shown = rows.find((a) => a.id === on);
   const line = shown ? shown.values.map((v) => v ?? 0) : totals;
@@ -478,16 +505,16 @@ function Calendar({ flow, known, day, bucket, category, onDay, onPin }: { flow: 
   );
 }
 
-function Lines({ flow, categories, day, bucket, category, title, onClear }: { flow: Flow; categories: Categories; day: number | null; bucket: Bucket; category: string | null; title: string | null; onClear: (() => void) | null }) {
+function Lines({ waiting, flow, categories, day, bucket, category, title, onClear }: { /** Shown instead of the month's lines. */ waiting: Entry[] | null; flow: Flow; categories: Categories; day: number | null; bucket: Bucket; category: string | null; title: string | null; onClear: (() => void) | null }) {
   const edit = useEditEntry();
-  const list = flow.entries
-    .filter((e) => (day === null || Number(e.date.slice(8)) === day) && (isWhole(bucket) || bucketOf(e) === bucket) && (!category || `${bucketOf(e)}/${getCategory(e.kind, e.category, categories).id}` === category))
+  const list = (waiting ?? flow.entries)
+    .filter((e) => waiting || ((day === null || Number(e.date.slice(8)) === day) && (isWhole(bucket) || bucketOf(e) === bucket) && (!category || `${bucketOf(e)}/${getCategory(e.kind, e.category, categories).id}` === category)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
-  const what = title ?? (bucket === "total" ? "Les lignes" : BUCKET_LABELS[bucket]);
+  const what = waiting ? "En cours à la banque" : title ?? (bucket === "total" ? "Les lignes" : BUCKET_LABELS[bucket]);
   return (
     <Card
       className="bl-w4 bl-lines"
-      title={day === null ? what : `${what} du ${day}`}
+      title={day === null || waiting ? what : `${what} du ${day}`}
       aside={
         onClear ? (
           <button type="button" className="bl-link" onClick={onClear}>
@@ -514,6 +541,7 @@ function Lines({ flow, categories, day, bucket, category, title, onClear }: { fl
                   <b>{e.label}</b>
                   <small>
                     {dayMonth(e.date)}, {c.label.toLowerCase()}
+                    {e.pending && ", en cours"}
                   </small>
                 </span>
                 <strong data-tone={amount > 0 && !moved ? "good" : undefined} className={moved ? "bl-moved" : undefined}>{moved ? formatMoney(e.amount) : formatSigned(amount)}</strong>

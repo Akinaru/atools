@@ -235,6 +235,7 @@ export function LinesBrowser({ entries, categories, names }: { entries: Entry[];
                       <span className="block min-w-0">
                         <span className="block truncate font-semibold decoration-[var(--mn-accent)] decoration-2 underline-offset-4 group-hover:underline">
                           {entry.label}
+                          {entry.pending && <span className="mn-badge ml-2">en cours</span>}
                           {entry.regret && <span className="ml-2 text-xs text-[var(--mn-red)]">REGRET</span>}
                         </span>
                         <span className="block truncate text-xs text-[var(--mn-muted)] empty:hidden">

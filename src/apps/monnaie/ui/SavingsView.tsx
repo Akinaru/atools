@@ -105,7 +105,7 @@ export function SavingsView({ ledger, month, today }: { ledger: Ledger; month: s
             </Tile>
             {daily
               .map((l) => ({ ...l, from: l.values[0] ?? 0, to: (last > 0 ? l.values[last] : l.values[0]) ?? 0 }))
-              .sort((x, y) => y.to - x.to)
+              .sort((x, y) => Number(!!x.tracked) - Number(!!y.tracked) || y.to - x.to)
               .map((l) => (
                 <Tile key={l.id} weight={l.to / 10000} label={`${l.emoji} ${l.name}`} aside={end > 0 && `${Math.round((l.to / end) * 100)} %`} value={<AnimatedMoney value={l.to} />}>
                   {l.to === l.from ? "inchangé ce mois" : `${formatSigned(l.to - l.from)} ce mois`}
@@ -113,10 +113,6 @@ export function SavingsView({ ledger, month, today }: { ledger: Ledger; month: s
               ))}
           </Tiles>
         )}
-
-        {tracked.map((a) => (
-          <TrackedPanel key={a.id} account={a} ledger={ledger} today={today} />
-        ))}
 
         {daily.length > 0 && (
           <>
@@ -169,6 +165,10 @@ export function SavingsView({ ledger, month, today }: { ledger: Ledger; month: s
             </div>
           </>
         )}
+
+        {tracked.map((a) => (
+          <TrackedPanel key={a.id} account={a} ledger={ledger} today={today} />
+        ))}
       </div>
     </Screen>
   );

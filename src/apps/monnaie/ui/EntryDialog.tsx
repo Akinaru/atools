@@ -202,6 +202,12 @@ export function EntryDialog({
               </label>
             </div>
 
+            <label className="flex cursor-pointer items-center gap-3 text-sm">
+              <input type="checkbox" name="pending" defaultChecked={entry?.pending} className="h-5 w-5" />
+              <span>
+                Encore en cours à la banque <span className="text-[var(--mn-muted)]">(remplacée au prochain import)</span>
+              </span>
+            </label>
             {kind === "expense" && (
               <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold">
                 <input type="checkbox" name="regret" defaultChecked={entry?.regret} className="h-5 w-5" />

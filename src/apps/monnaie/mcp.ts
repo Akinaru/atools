@@ -120,6 +120,7 @@ function lineOf(e: Entry, ledger: Ledger) {
     amount: eur(e.amount),
     ...(e.note ? { note: e.note } : {}),
     ...(e.regret ? { regret: true } : {}),
+    ...(e.pending ? { pending: true } : {}),
     ...(e.person ? { person: e.person } : {}),
     account: names.get(accountOf(e)) ?? accountOf(e),
     ...(e.to ? { to: names.get(e.to) ?? e.to } : {}),

@@ -21,7 +21,7 @@ export function BlocsView({ ledger, month, today }: { ledger: Ledger; month: str
   const lastDay = (m: string) => `${m}-${String(daysInMonth(m)).padStart(2, "0")}`;
   const accounts = levelsAt(ledger, [shiftMonth(months[0], -1), ...months].map((m) => (m === current ? today : lastDay(m))), today)
     .filter((l) => !l.closed)
-    .map(({ id, name, emoji, values }) => ({ id, name, emoji, values }));
+    .map(({ id, name, emoji, tracked, values }) => ({ id, name, emoji, tracked, values }));
   const tracked = ledger.savingsAccounts
     .filter((a) => a.tracked)
     .map((a) => ({ id: a.id, name: a.name, emoji: a.emoji, points: valuationSteps(ledger, a.id).map(({ valuation, change }) => ({ date: valuation.date, value: valuation.value, change })) }));

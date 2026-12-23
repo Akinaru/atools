@@ -55,6 +55,8 @@ export type Entry = {
   bankLabel?: string;
   /** Imported only: the day the bank booked it (YYYY-MM-DD), often 1 to 4 days after `date`. The balance follows it. */
   bookedDate?: string;
+  /** Seen at the bank but not booked yet ("en cours"): counted already, replaced by the real operation at the next import. */
+  pending?: boolean;
   createdAt: string;
 };
 
@@ -578,19 +580,21 @@ export const pendingRecurring = (ledger: Ledger, month: string) =>
 /** The day an entry hits the account balance: the bank's booking day when known, else the payment day. */
 const balanceDate = (e: Entry) => e.bookedDate ?? e.date;
 
-/** Sum of the effects on the main current account of the entries booked in (from, to]. */
+/** Sum of the effects on the main current account of the entries booked in (from, to]; nothing pending is booked. */
 const flowBetween = (entries: Entry[], from: string, to: string) =>
-  entries.reduce((n, e) => (balanceDate(e) > from && balanceDate(e) <= to ? n + accountFlow(e, MAIN_ACCOUNT.id) : n), 0);
+  entries.reduce((n, e) => (!e.pending && balanceDate(e) > from && balanceDate(e) <= to ? n + accountFlow(e, MAIN_ACCOUNT.id) : n), 0);
 
 /**
  * Main current-account balance at the end of `date`, from the closest checkpoint (the last one on or before `date`,
- * else the first one after): operations in between are added or taken back. Null without any checkpoint.
+ * else the first one after): operations in between are added or taken back. What is pending is taken off already.
+ * Null without any checkpoint.
  */
 export function accountBalanceAt(ledger: Ledger, date: string): Cents | null {
   const sorted = [...ledger.checkpoints].sort((a, b) => a.date.localeCompare(b.date));
   const anchor = sorted.findLast((c) => c.date <= date) ?? sorted[0];
   if (!anchor) return null;
-  return anchor.date <= date ? anchor.balance + flowBetween(ledger.entries, anchor.date, date) : anchor.balance - flowBetween(ledger.entries, date, anchor.date);
+  const booked = anchor.date <= date ? anchor.balance + flowBetween(ledger.entries, anchor.date, date) : anchor.balance - flowBetween(ledger.entries, date, anchor.date);
+  return ledger.entries.reduce((n, e) => (e.pending && e.date <= date ? n + accountFlow(e, MAIN_ACCOUNT.id) : n), booked);
 }
 
 /**
@@ -616,6 +620,8 @@ export type AccountLevels = {
   personal: boolean;
   /** Empty and without any line for 6 months: an account that was closed. */
   closed: boolean;
+  /** Its value is reported by hand (a bot): always listed last. */
+  tracked?: boolean;
   values: (Cents | null)[];
 };
 
@@ -661,7 +667,7 @@ export function levelsAt(ledger: Ledger, dates: (string | null)[], today: string
   ];
   const loose = at((date) => ledger.settings.savingsStart + livretBalanceAt(ledger, "", date));
   if (loose.some((v) => v)) levels.push({ id: "", name: "Épargne sans livret", emoji: "🪙", type: "livret", personal: true, closed: false, values: loose });
-  return levels;
+  return levels.sort((a, b) => Number(!!a.tracked) - Number(!!b.tracked));
 }
 
 /** Where money is kept rather than spent: the livrets still open and the business accounts. */
