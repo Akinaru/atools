@@ -1,404 +1,330 @@
-/* Art direction of the Monnaie app, after longhoang-lyo.com: night background with dark camo blobs,
-   hand-cut shapes that "boil" (jitter in 4 steps, like a hand-drawn animation), layered SVG buttons,
-   chunky outlined titles. One accent color. Scoped under .mn so the rest of atools keeps its console look.
-   Button shapes live in public/assets/monnaie/ui/. */
+/* "Blocs", the design system of the Monnaie app: neutral surfaces, colour only for the money. The month's money is
+   solid blocks as wide as what they weigh; each use keeps its colour on every screen (docs/monnaie-da-blocs.md).
+   Scoped under .mn so the rest of atools keeps its console look. The dashboard and the frame are in blocs.css. */
 
 .mn {
-  --mn-accent: #ff7a2f;
-  --mn-bg: #15161f;
-  /* Panels are clearly lighter than the page (whose blobs are darker), so they never melt into it. */
-  --mn-panel: #262838;
-  --mn-panel-2: #33364a;
-  --mn-ghost: #454860;
-  --mn-muted: #8f93a5;
-  --mn-ink: #11121a;
-  --mn-red: #f6556d;
-  --mn-yellow: #fec83e;
-  --mn-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  background:
-    url(/assets/monnaie/ui/blobs.svg) 0 0 / 900px 900px repeat,
-    var(--mn-bg);
-  color: #fff;
-  font-family: var(--font-barlow), system-ui, sans-serif;
+  --mn-bg: #101013;
+  --mn-side: #101013;
+  --mn-panel: #1b1b20;
+  --mn-panel-2: #27272e;
+  --mn-pop: #232329;
+  --mn-line: #2b2b33;
+  --mn-line-strong: #4a4a56;
+  --mn-hover: rgb(255 255 255 / 0.05);
+  --mn-text: #f6f6f8;
+  --mn-body: #d3d3da;
+  --mn-muted: #a0a0ac;
+  --mn-faint: #858592;
+  --mn-blue: #f6f6f8;
+  --mn-accent: #f6f6f8;
+  --mn-accent-soft: rgb(255 255 255 / 0.1);
+  --mn-good: #4fd3a4;
+  --mn-red: #ff8f73;
+  --on-solid: #101013;
+  /* tiles: a vivid fill under dark text */
+  --t-reste: #45d3a1;
+  --t-cote: #7db0ff;
+  --t-plaisir: #ff9468;
+  --t-charges: #c799f5;
+  --t-dette: #b9b9c4;
+  /* marks: curves and bars on a card (checked for color blindness, in this order) */
+  --b-reste: #22b384;
+  --b-cote: #5792f7;
+  --b-plaisir: #ee6b3a;
+  --b-charges: #ae7bee;
+  --b-dette: #8d8d9a;
+  --tile-ink: #101013;
+  font-family: var(--font-archivo), system-ui, sans-serif;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  --mn-good-soft: color-mix(in srgb, var(--mn-good) 15%, transparent);
+  --mn-red-soft: color-mix(in srgb, var(--mn-red) 15%, transparent);
+  --mn-warn: #fdb022;
+  --mn-warn-soft: color-mix(in srgb, var(--mn-warn) 14%, transparent);
+  --mn-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* kinds of lines, on the same inks */
+  --k-income: var(--b-reste);
+  --k-savings: var(--b-cote);
+  --k-expense: var(--b-plaisir);
+  --k-charge: var(--b-charges);
+  --k-debt: var(--b-dette);
+  --k-transfer: var(--mn-faint);
+  display: flex;
+  flex: 1;
+  min-height: 100vh;
+  background: var(--mn-bg);
+  color: var(--mn-body);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color-scheme: dark;
+}
+
+.mn[data-theme="clair"] {
+  --mn-bg: #ececef;
+  --mn-side: #ececef;
+  --mn-panel: #ffffff;
+  --mn-panel-2: #f0f0f3;
+  --mn-pop: #ffffff;
+  --mn-line: #e3e3e8;
+  --mn-line-strong: #b9b9c3;
+  --mn-hover: rgb(16 16 19 / 0.05);
+  --mn-text: #101013;
+  --mn-body: #3a3a43;
+  --mn-muted: #63636f;
+  --mn-faint: #757581;
+  --mn-blue: #101013;
+  --mn-accent: #101013;
+  --mn-accent-soft: rgb(16 16 19 / 0.08);
+  --mn-good: #00734f;
+  --mn-red: #bf3a1d;
+  --on-solid: #ffffff;
+  --b-reste: #00805f;
+  --b-cote: #2a6fd6;
+  --b-plaisir: #e0452a;
+  --b-charges: #7d45b8;
+  --b-dette: #757581;
+  color-scheme: light;
+  --mn-warn: #9a5b00;
+}
+
+/* Titles and figures. */
+.mn-display {
+  color: var(--mn-text);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.mn b { font-weight: 600; }
+
+.mn-label {
+  color: var(--mn-muted);
+  font-size: 0.8125rem;
   font-weight: 500;
 }
 
-.mn-punch {
-  font-family: var(--font-punch), var(--font-rounded), sans-serif;
-  font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: 0.01em;
-  line-height: 0.95;
+/* --- Surfaces --- */
+
+.mn-card {
+  background: var(--mn-panel);
+  border-radius: 1.375rem;
 }
 
-/* Big titles: white letters on a dark plate made by a thick stroke painted under the fill. */
-.mn-title {
-  -webkit-text-stroke: 0.16em var(--mn-panel-2);
-  paint-order: stroke fill;
-  text-shadow: 0.04em 0.06em 0 var(--mn-ink);
+.mn-inset {
+  background: var(--mn-panel-2);
+  border-radius: 0.875rem;
 }
 
-/* --- Hand-cut shapes that boil --- */
-
-@keyframes mn-boil {
-  0%, 100% { clip-path: polygon(1.2% 2.5%, 98.8% 0%, 96.8% 97.5%, 2.5% 100%); transform: translate(0, 0) scale(1) rotate(0); }
-  25% { clip-path: polygon(0.6% 4.4%, 99.4% 1.9%, 98.1% 98.8%, 2.5% 95.6%); transform: translate(-0.15rem, 0.1rem) scale(1.005, 0.995) rotate(-0.3deg); }
-  50% { clip-path: polygon(0% 5.6%, 98.8% 0.6%, 96.8% 99.4%, 3.8% 94.4%); transform: translate(0.1rem, -0.15rem) scale(0.995, 1.005) rotate(0.3deg); }
-  75% { clip-path: polygon(1.2% 3.8%, 100% 1.2%, 96.2% 98.1%, 1.9% 96.2%); transform: translate(-0.1rem, -0.1rem) scale(1.002) rotate(-0.2deg); }
+/* Tooltips, menus, dialogs, bars over the page. */
+.mn-popover {
+  background: var(--mn-pop);
+  border: 1px solid var(--mn-line-strong);
+  border-radius: 0.875rem;
+  color: var(--mn-body);
+  box-shadow: 0 1.25rem 3rem rgb(0 0 0 / 0.5);
 }
 
-/* The shape is a pseudo-element: it boils, the content on top stays still and readable. */
-.mn-shape {
-  position: relative;
-  isolation: isolate;
-}
-
-.mn-shape::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--mn-shape, #fff);
-  clip-path: polygon(1.2% 2.5%, 98.8% 0%, 96.8% 97.5%, 2.5% 100%);
-}
-
-.mn-boil::before {
-  animation: mn-boil 0.45s steps(4, end) infinite;
-}
-
-/* Paper card: white sheet with a hard dark shadow. */
-.mn-paper {
-  --mn-shape: #fff;
-  color: var(--mn-ink);
-  filter: drop-shadow(0.45rem 0.6rem 0 rgba(0, 0, 0, 0.6));
-}
-
-/* Lime-like slab behind a headline, now in the accent color. */
-.mn-slab {
-  --mn-shape: var(--mn-accent);
-  color: var(--mn-ink);
-}
-
-/* --- Buttons (layers: dark shadow plate, accent surface, dark "elevated" plate on hover) --- */
+/* --- Controls --- */
 
 .mn-btn {
-  position: relative;
-  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
-  min-width: 9.5rem;
-  height: 3.6rem;
-  padding: 0.15rem 1.9rem 0.55rem;
-  color: var(--mn-ink);
-  background: url(/assets/monnaie/ui/overlay.svg) center / 100% 100% no-repeat;
-  transition: transform 0.22s var(--mn-ease), color 0.16s ease-out;
+  gap: 0.5rem;
+  height: 2.5rem;
+  padding: 0 1.125rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--on-solid);
+  background: var(--mn-blue);
+  transition: background 0.15s, border-color 0.15s;
 }
 
-.mn-btn::before,
-.mn-btn::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
+.mn-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--mn-blue) 86%, var(--mn-bg)); }
+.mn-btn:disabled { opacity: 0.45; }
+.mn-btn--sm { height: 2.25rem; padding: 0 0.95rem; font-size: 0.8125rem; }
+.mn-btn--dark { color: var(--mn-text); background: var(--mn-panel-2); }
+.mn-btn--dark:hover:not(:disabled) { background: var(--mn-line); }
 
-.mn-btn::before {
-  z-index: -1;
-  background: url(/assets/monnaie/ui/surface-outline.svg) center / 100% 100% no-repeat, var(--mn-accent);
-  -webkit-mask: url(/assets/monnaie/ui/surface-mask.svg) center / 100% 100% no-repeat;
-  mask: url(/assets/monnaie/ui/surface-mask.svg) center / 100% 100% no-repeat;
-  animation: mn-boil 0.45s steps(4, end) infinite;
-}
-
-.mn-btn::after {
-  z-index: -1;
-  background: url(/assets/monnaie/ui/elevated.svg) center / 100% 100% no-repeat;
-  transform: scale(0) rotate(-8deg);
-  transition: transform 0.22s var(--mn-ease);
-}
-
-.mn-btn > * , .mn-btn-label {
-  display: inline-block;
-  transform: rotate(-1.5deg);
-  transition: transform 0.12s var(--mn-ease);
-}
-
-.mn-btn:hover:not(:disabled) {
-  color: var(--mn-accent);
-  transform: translateY(-0.15rem);
-}
-
-.mn-btn:hover:not(:disabled)::after {
-  transform: scale(1.1) rotate(0);
-}
-
-.mn-btn:hover:not(:disabled) > * {
-  transform: rotate(3deg) scale(1.1);
-}
-
-.mn-btn:active:not(:disabled) {
-  transform: scale(1.08);
-}
-
-.mn-btn:active:not(:disabled)::after {
-  transform: scale(0.9) rotate(-8deg);
-}
-
-.mn-btn:disabled {
-  opacity: 0.56;
-}
-
-.mn-btn--sm {
-  min-width: 7rem;
-  height: 2.9rem;
-  padding: 0.1rem 1.3rem 0.45rem;
-}
-
-/* Secondary button: same cut, dark surface, white outline. */
-.mn-btn--dark {
-  color: #fff;
-}
-
-.mn-btn--dark::before {
-  background: url(/assets/monnaie/ui/surface-outline.svg) center / 100% 100% no-repeat, var(--mn-panel-2);
-}
-
-.mn-btn--dark::after {
-  background: url(/assets/monnaie/ui/surface-mask.svg) center / 100% 100% no-repeat;
-  filter: invert(1);
-}
-
-.mn-btn--dark:hover:not(:disabled) {
-  color: var(--mn-ink);
-}
-
-/* Square icon button (close ✕, arrows): dark plate, white outline and a tilt on hover. */
 .mn-square {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
   flex-shrink: 0;
-  color: #fff;
-  font-family: var(--font-punch), sans-serif;
-  font-size: 1.15rem;
-  background: url(/assets/monnaie/ui/square.svg) center / 100% 100% no-repeat;
-  transition: transform 0.11s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.mn-square:hover {
-  background-image: url(/assets/monnaie/ui/square-hover.svg);
-  transform: scale(1.08) rotate(4deg);
-}
-
-.mn-square:active {
-  transform: scale(0.96);
-}
-
-/* On white paper, the plate is barely there until hovered. */
-.mn-square--light {
-  color: var(--mn-ink);
-  background-image: none;
-}
-
-.mn-square--light:hover {
-  color: #fff;
-}
-
-/* --- Nav words --- */
-
-.mn-ghost {
-  color: var(--mn-ghost);
-  transition: color 0.15s ease, transform 0.15s var(--mn-ease);
-}
-
-.mn-ghost:hover {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
   color: var(--mn-muted);
-  transform: rotate(-3deg) scale(1.06);
+  transition: background 0.15s, color 0.15s;
 }
 
-/* --- Stamps ("BUDGET EXPLOSÉ", "ATTEINT") --- */
+.mn-square:hover { background: var(--mn-panel-2); color: var(--mn-text); }
 
-.mn-stamp {
-  display: inline-block;
-  border: 0.22rem solid currentColor;
-  padding: 0.35rem 0.7rem 0.15rem;
-  font-family: var(--font-punch), sans-serif;
-  text-transform: uppercase;
-  line-height: 1;
-  mix-blend-mode: multiply;
-  mask: repeating-linear-gradient(115deg, #000 0 7px, rgba(0, 0, 0, 0.82) 7px 9px);
+/* One choice among a few: an inset track, a solid pill on the choice. */
+.mn-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border-radius: 1.25rem;
+  background: var(--mn-panel-2);
 }
 
-/* --- Entrance animations --- */
-
-@keyframes mn-drop {
-  from { opacity: 0; transform: translateY(-1rem) rotate(var(--mn-tilt, 0deg)) scale(1.05); }
-  to { opacity: 1; transform: rotate(var(--mn-tilt, 0deg)); }
+.mn-seg > button, .mn-seg > label {
+  padding: 0.375rem 0.8rem;
+  border-radius: 999px;
+  color: var(--mn-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
 }
 
-.mn-drop {
-  transform: rotate(var(--mn-tilt, 0deg));
-  animation: mn-drop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+.mn-seg > :hover { color: var(--mn-text); }
+.mn-seg > [aria-pressed="true"], .mn-seg > [aria-selected="true"], .mn-seg > label:has(:checked) { background: var(--mn-blue); color: var(--on-solid); }
+.mn-seg > label:has(:focus-visible) { outline: 2px solid var(--mn-accent); outline-offset: 2px; }
+
+.mn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3125rem 0.75rem;
+  border: 1px solid var(--mn-line-strong);
+  border-radius: 999px;
+  color: var(--mn-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
 }
 
-@keyframes mn-grow {
-  from { transform: scaleX(0); }
+.mn-chip:hover { border-color: var(--mn-accent); }
+.mn-chip[aria-pressed="false"] { opacity: 0.5; }
+.peer:checked + .mn-chip { background: var(--mn-accent-soft); border-color: var(--mn-accent); color: var(--mn-text); }
+.peer:focus-visible + .mn-chip { outline: 2px solid var(--mn-accent); outline-offset: 2px; }
+
+.mn-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--mn-panel-2);
+  color: var(--mn-body);
 }
 
-.mn-grow {
-  transform-origin: left;
-  animation: mn-grow 0.7s var(--mn-ease) both;
+.mn-badge--good { background: var(--mn-good-soft); color: var(--mn-good); }
+.mn-badge--bad { background: var(--mn-red-soft); color: var(--mn-red); }
+.mn-badge--warn { background: var(--mn-warn-soft); color: var(--mn-warn); }
+
+.mn-link { color: var(--mn-text); font-weight: 550; text-decoration: underline; text-underline-offset: 0.25em; text-decoration-color: var(--mn-line-strong); }
+.mn-link:hover { text-decoration-color: currentColor; }
+
+/* The picture of a line, an account or a category. */
+.mn-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.75rem;
+  background: var(--mn-panel-2);
+  font-size: 1.0625rem;
 }
+
+.mn-nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: 999px;
+  color: var(--mn-muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  transition: background 0.15s, color 0.15s;
+}
+
+.mn-nav:hover { background: var(--mn-hover); color: var(--mn-text); }
+.mn-nav[aria-current="page"] { background: var(--mn-accent-soft); color: var(--mn-text); }
+
+/* --- Forms --- */
+
+.mn input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .mn select, .mn textarea {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--mn-line-strong);
+  border-radius: 0.75rem;
+  background: var(--mn-bg);
+  color: var(--mn-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.mn input::placeholder { color: var(--mn-faint); font-weight: 400; }
+
+.mn input:not([type="checkbox"]):not([type="radio"]):focus-visible, .mn select:focus-visible, .mn textarea:focus-visible {
+  border-color: var(--mn-accent);
+  box-shadow: 0 0 0 3px var(--mn-accent-soft);
+  outline: none;
+}
+
+.mn input[type="checkbox"] { accent-color: var(--mn-blue); }
+.mn :focus-visible { outline: 2px solid var(--mn-accent); outline-offset: 2px; }
+
+.mn dialog { color: inherit; }
+.mn dialog::backdrop { background: rgb(0 0 0 / 0.6); backdrop-filter: blur(3px); }
+
+/* --- Motion --- */
+
+@keyframes mn-fade { from { opacity: 0; transform: translateY(0.4rem); } }
+.mn-route, .mn-drop { animation: mn-fade 0.3s var(--mn-ease) backwards; }
+
+@keyframes mn-grow { from { transform: scaleX(0); } }
+.mn-grow { transform-origin: left; animation: mn-grow 0.5s var(--mn-ease) backwards; }
+
+@keyframes mn-bar { from { transform: scaleY(0); } }
+.mn-bar { transform-box: fill-box; transform-origin: bottom; animation: mn-bar 0.45s var(--mn-ease) backwards; }
 
 /* Chart lines draw themselves (paths with pathLength="1"). */
-@keyframes mn-draw {
-  from { stroke-dashoffset: 1; }
-}
+@keyframes mn-draw { from { stroke-dashoffset: 1; } }
+.mn-draw { stroke-dasharray: 1; animation: mn-draw 0.7s var(--mn-ease) backwards; }
 
-.mn-draw {
-  stroke-dasharray: 1;
-  animation: mn-draw 0.9s cubic-bezier(0.3, 0.9, 0.3, 1) both;
-}
+/* Deleted line: leaves before the server even answers. */
+@keyframes mn-row-out { to { opacity: 0; transform: translateX(1.5rem); } }
+.mn-row-out { animation: mn-row-out 0.22s ease-in forwards; pointer-events: none; }
 
-@keyframes mn-slam {
-  0% { opacity: 0; transform: scale(2.4) rotate(var(--mn-tilt, -8deg)); }
-  60% { opacity: 1; transform: scale(0.94) rotate(var(--mn-tilt, -8deg)); }
-  100% { opacity: 1; transform: scale(1) rotate(var(--mn-tilt, -8deg)); }
-}
-
-.mn-slam {
-  animation: mn-slam 0.45s 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
-}
-
-/* --- Live feel: progress bar, pending states, page and row transitions --- */
+.mn-pending { opacity: 0.55; }
 
 .mn-topbar {
   position: fixed;
   inset: 0 0 auto 0;
   z-index: 60;
-  height: 0.3rem;
-  background: repeating-linear-gradient(115deg, var(--mn-accent) 0 1.2rem, var(--mn-yellow) 1.2rem 2.4rem);
-  background-size: 200% 100%;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.25s ease-out, opacity 0.3s ease 0.15s;
-  opacity: 0;
-  pointer-events: none;
-}
-
-:root.mn-busy .mn-topbar {
-  opacity: 1;
-  transform: scaleX(0.85);
-  transition: transform 2.5s cubic-bezier(0.1, 0.7, 0.2, 1), opacity 0.1s;
-  animation: mn-stripes 0.6s linear infinite;
-}
-
-@keyframes mn-stripes {
-  to { background-position: -2.4rem 0; }
-}
-
-@keyframes mn-wobble {
-  0%, 100% { transform: rotate(0); }
-  25% { transform: rotate(-4deg) scale(0.97); }
-  75% { transform: rotate(4deg) scale(0.97); }
-}
-
-.mn-pending {
-  animation: mn-wobble 0.3s steps(3, end) infinite;
-  opacity: 0.75;
-}
-
-.mn-link-pending {
-  position: absolute;
-  inset: auto 0 -0.35rem 0;
-  height: 0.25rem;
+  height: 2px;
   background: var(--mn-accent);
   transform: scaleX(0);
   transform-origin: left;
-}
-
-.mn-link-pending.is-pending {
-  animation: mn-link-load 0.8s cubic-bezier(0.3, 0.7, 0.3, 1) infinite;
-}
-
-@keyframes mn-link-load {
-  0% { transform: scaleX(0); }
-  70% { transform: scaleX(1); }
-  100% { transform: scaleX(1); opacity: 0; }
-}
-
-/* A page (another month, another section) slides in instead of being swapped at once. */
-@keyframes mn-route-in {
-  from { opacity: 0; transform: translateY(0.9rem); }
-}
-
-.mn-route {
-  animation: mn-route-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
-
-/* Chart bars grow from their base. */
-@keyframes mn-bar {
-  from { transform: scaleY(0); }
-}
-
-.mn-bar {
-  transform-box: fill-box;
-  transform-origin: bottom;
-  animation: mn-bar 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
-
-/* Deleted line: folds and flies away before the server even answers. */
-@keyframes mn-row-out {
-  to { opacity: 0; transform: translateX(3rem) rotate(4deg) scale(0.92); }
-}
-
-.mn-row-out {
-  animation: mn-row-out 0.28s cubic-bezier(0.5, 0, 0.75, 0) forwards;
+  opacity: 0;
   pointer-events: none;
+  transition: transform 0.25s ease-out, opacity 0.3s ease 0.15s;
 }
 
-@keyframes mn-pop {
-  0% { transform: scale(0.4) rotate(-14deg); opacity: 0; }
-  70% { transform: scale(1.15) rotate(4deg); opacity: 1; }
-  100% { transform: scale(1) rotate(-3deg); }
-}
+:root.mn-busy .mn-topbar { opacity: 1; transform: scaleX(0.85); transition: transform 2.5s cubic-bezier(0.1, 0.7, 0.2, 1), opacity 0.1s; }
 
-.mn-pop {
-  animation: mn-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
-}
+.mn-link-pending { position: absolute; right: 0.875rem; top: 50%; width: 0.375rem; height: 0.375rem; margin-top: -0.1875rem; border-radius: 999px; background: var(--mn-accent); opacity: 0; }
+.mn-link-pending.is-pending { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
-  .mn-drop, .mn-grow, .mn-slam, .mn-draw, .mn-bar, .mn-route, .mn-pop, .mn-pending, .mn-link-pending, .mn-boil::before, .mn-btn::before { animation: none; }
-}
-
-/* --- Forms --- */
-
-.mn input:not([type="checkbox"]):not([type="radio"]), .mn select, .mn textarea {
-  border: 0.15rem solid var(--mn-ink);
-  background: #fff;
-  color: var(--mn-ink);
-  border-radius: 0;
-  padding: 0.6rem 0.75rem;
-  font-weight: 600;
-  outline: none;
-  transition: box-shadow 0.11s ease, transform 0.11s ease;
-}
-
-.mn input:focus-visible, .mn select:focus-visible, .mn textarea:focus-visible {
-  box-shadow: 0.25rem 0.25rem 0 var(--mn-accent), 0.25rem 0.25rem 0 0.15rem var(--mn-ink);
-  transform: translate(-1px, -1px);
-}
-
-.mn :focus-visible {
-  outline: 0.2rem solid var(--mn-yellow);
-  outline-offset: 0.2rem;
-}
-
-.mn dialog::backdrop {
-  background: rgba(17, 18, 26, 0.86);
-  backdrop-filter: blur(3px);
+  .mn-route, .mn-drop, .mn-grow, .mn-bar, .mn-draw { animation: none; }
 }

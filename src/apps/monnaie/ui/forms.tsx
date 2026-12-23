@@ -2,11 +2,12 @@
 
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { amountInput, CUSTOMIZABLE_KINDS, type Categories, type Category, type Kind, type Settings } from "../money";
-import { createCategory, createCheckpoint, createCurrentAccount, createSavingsAccount, updateCategoryBudgets, createGoal, createRecurring, moveMoney, removeGoal, restoreBackup, updateSettings, type FormState } from "../server/actions";
+import { createCategory, createCheckpoint, createCurrentAccount, createSavingsAccount, createValuation, updateCategoryBudgets, createGoal, createRecurring, moveMoney, removeGoal, restoreBackup, updateSettings, type FormState } from "../server/actions";
+import { Icon } from "./icons";
 import { buttonClass, squareClass } from "./kit";
 import { categoryOptions, kindOptions, Picker } from "./Picker";
 
-const labelClass = "grid gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-500";
+const labelClass = "grid gap-1.5 mn-label";
 
 /** Form wired to a Server Action: shows its message or error, and empties itself after a success. */
 function ActionForm({
@@ -29,7 +30,7 @@ function ActionForm({
     <form ref={form} action={formAction} className={className}>
       {children(pending)}
       {(state.error || state.message) && (
-        <p className={`col-span-full text-sm font-bold ${state.error ? "text-[var(--mn-red)]" : "text-[var(--mn-ink)]"}`} role="status">
+        <p className={`col-span-full text-sm font-semibold ${state.error ? "text-[var(--mn-red)]" : "text-[var(--mn-good)]"}`} role="status">
           {state.error ?? state.message}
         </p>
       )}
@@ -52,7 +53,7 @@ export function NewGoalForm() {
           </label>
           <label className={labelClass}>
             Cible €
-            <input name="target" required inputMode="decimal" placeholder="2 000" />
+            <input name="target" required inputMode="decimal" placeholder="2 000" className="w-full" />
           </label>
           <button disabled={pending} className={buttonClass()}>
             <span>Créer</span>
@@ -88,10 +89,10 @@ export function DeleteGoalButton({ id, name }: { id: string; name: string }) {
       onClick={async () => {
         if (confirm(`Supprimer l'objectif « ${name} » ?`)) await removeGoal(id);
       }}
-      className={squareClass(true)}
+      className={squareClass()}
       aria-label={`Supprimer ${name}`}
     >
-      ✕
+      <Icon name="close" />
     </button>
   );
 }
@@ -104,16 +105,16 @@ export function SettingsForm({ settings }: { settings: Settings }) {
           <label className={labelClass}>
             Budget plaisir / mois (€)
             <input name="monthlyBudget" inputMode="decimal" defaultValue={amountInput(settings.monthlyBudget)} placeholder="300" />
-            <span className="text-xs font-semibold normal-case tracking-normal text-zinc-500">Le max que tu t&apos;autorises en dépenses pas nécessaires. Vide = pas de budget.</span>
+            <span className="text-xs font-semibold text-[var(--mn-muted)]">Le max que tu t&apos;autorises en dépenses pas nécessaires. Vide = pas de budget.</span>
           </label>
           <label className={labelClass}>
             Solde du livret au départ (€)
             <input name="savingsStart" inputMode="decimal" defaultValue={amountInput(settings.savingsStart)} placeholder="2 500" />
-            <span className="text-xs font-semibold normal-case tracking-normal text-zinc-500">
+            <span className="text-xs font-semibold text-[var(--mn-muted)]">
               Ce qu&apos;il y avait sur ton livret avant ta première ligne « Épargne » ici. Les virements font évoluer le solde.
             </span>
           </label>
-          <p className="text-sm text-zinc-600">
+          <p className="text-sm text-[var(--mn-muted)]">
             Les charges (loyer, électricité, eau, gaz, assurances…) ne comptent pas dans ce budget : ajoute-les en lignes « Charge », ou en récurrents juste à côté.
           </p>
           <div>
@@ -188,10 +189,10 @@ export function RestoreForm() {
             name="file"
             accept=".json,application/json"
             required
-            className="text-sm font-semibold text-zinc-300 file:mr-3 file:border-2 file:border-white/30 file:bg-transparent file:px-4 file:py-2 file:font-bold file:text-zinc-200"
+            className="text-sm font-semibold text-[var(--mn-body)] file:mr-3 file:h-10 file:rounded-full file:border file:border-solid file:border-[var(--mn-line-strong)] file:bg-[var(--mn-panel-2)] file:px-4 file:font-semibold file:text-[var(--mn-text)]"
           />
-          <label className="flex items-center gap-3 text-sm font-bold text-[var(--mn-red)]">
-            <input type="checkbox" name="confirm" className="h-5 w-5 accent-[var(--mn-red)]" />
+          <label className="flex items-center gap-3 text-sm font-semibold text-[var(--mn-red)]">
+            <input type="checkbox" name="confirm" className="h-5 w-5" />
             Je remplace toutes les données actuelles par cette sauvegarde
           </label>
           <div>
@@ -250,7 +251,7 @@ export function CategoryForm() {
           <label className={`${labelClass} sm:col-span-3`}>
             Mots-clés (optionnel, séparés par des virgules)
             <input name="keywords" maxLength={300} placeholder="CONTABO, OVH" className="uppercase" />
-            <span className="text-xs font-semibold normal-case tracking-normal text-zinc-500">
+            <span className="text-xs font-semibold text-[var(--mn-muted)]">
               Les lignes dont le libellé contient un de ces mots passent dans cette catégorie, et les prochains imports aussi.
             </span>
           </label>
@@ -278,8 +279,8 @@ export function CurrentAccountForm() {
             Nom
             <input name="name" required maxLength={30} placeholder="Revolut" />
           </label>
-          <label className="flex cursor-pointer items-center gap-2 pb-3 text-sm font-bold" title="Ses lignes ne comptent pas dans tes stats perso">
-            <input type="checkbox" name="pro" className="h-5 w-5 accent-[var(--mn-accent)]" />
+          <label className="flex cursor-pointer items-center gap-2 pb-3 text-sm font-semibold" title="Ses lignes ne comptent pas dans tes stats perso">
+            <input type="checkbox" name="pro" className="h-5 w-5" />
             Compte pro
           </label>
           <div>
@@ -295,7 +296,7 @@ export function CurrentAccountForm() {
 
 export function SavingsAccountForm() {
   return (
-    <ActionForm action={createSavingsAccount} className="grid gap-4 sm:grid-cols-[5rem_1fr_auto] sm:items-end">
+    <ActionForm action={createSavingsAccount} className="grid gap-4 sm:grid-cols-[5rem_1fr_auto_auto] sm:items-end">
       {(pending) => (
         <>
           <label className={labelClass}>
@@ -306,11 +307,38 @@ export function SavingsAccountForm() {
             Nom
             <input name="name" required maxLength={30} placeholder="Livret A" />
           </label>
+          <label className="flex cursor-pointer items-center gap-2 pb-2.5 text-sm font-medium" title="Pour un compte que tu ne peux pas importer (bot, crypto…) : tu notes sa valeur de temps en temps">
+            <input type="checkbox" name="tracked" className="h-5 w-5" />
+            Valeur notée à la main
+          </label>
           <div>
             <button disabled={pending} className={buttonClass()}>
               <span>Ajouter</span>
             </button>
           </div>
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+/** Records what a tracked livret was worth at a date. `today` is YYYY-MM-DD. */
+export function ValuationForm({ livret, today }: { livret: string; today: string }) {
+  return (
+    <ActionForm action={createValuation.bind(null, livret)} className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+      {(pending) => (
+        <>
+          <label className={labelClass}>
+            Valeur (€)
+            <input name="value" required inputMode="decimal" placeholder="8 500" className="min-w-0" />
+          </label>
+          <label className={labelClass}>
+            À la date du
+            <input type="date" name="date" required defaultValue={today} max={today} className="min-w-0" />
+          </label>
+          <button disabled={pending} className={`${buttonClass()} col-span-2 sm:col-span-1`}>
+            Pointer
+          </button>
         </>
       )}
     </ActionForm>
@@ -325,7 +353,7 @@ export function CategoryBudgetsForm({ categories, budgets }: { categories: Categ
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {categories.map((c) => (
-              <label key={c.id} className="grid grid-cols-[1fr_7rem] items-center gap-3 text-sm font-bold text-zinc-300">
+              <label key={c.id} className="grid grid-cols-[1fr_7rem] items-center gap-3 text-sm font-semibold text-[var(--mn-body)]">
                 <span className="truncate">
                   {c.emoji} {c.label}
                 </span>

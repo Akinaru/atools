@@ -3,13 +3,10 @@
 
 import { normalizeBankLabel } from "./import/suggest";
 import {
-  accountBalanceAt,
   categoriesOf,
-  daysInMonth,
   getCategory,
   monthOf,
   shiftMonth,
-  signedAmount,
   type Category,
   type Cents,
   type Entry,
@@ -81,42 +78,6 @@ export function detectRecurring(ledger: Ledger, month: string): RecurringItem[] 
     });
   }
   return items.sort((a, b) => b.amount - a.amount);
-}
-
-export type Forecast = {
-  /** Real balance at `today`, null without a checkpoint. */
-  balance: Cents | null;
-  /** Recurring lines expected between tomorrow and the end of the month. */
-  upcoming: RecurringItem[];
-  /** Effect of the upcoming lines (incomes positive). */
-  upcomingFlow: Cents;
-  /** Balance expected at the end of the month, null without a checkpoint. */
-  endOfMonth: Cents | null;
-};
-
-/** Where the current account should land on the last day of `today`'s month. */
-export function forecast(ledger: Ledger, today: string): Forecast {
-  const month = monthOf(today);
-  const day = Number(today.slice(8));
-  const upcoming = detectRecurring(ledger, month).filter((r) => !r.seenThisMonth && r.day > day && r.day <= daysInMonth(month));
-  const upcomingFlow = upcoming.reduce((n, r) => n + signedAmount({ kind: r.kind, amount: r.amount, category: r.category.id }), 0);
-  const balance = accountBalanceAt(ledger, today);
-  return { balance, upcoming: upcoming.sort((a, b) => a.day - b.day), upcomingFlow, endOfMonth: balance === null ? null : balance + upcomingFlow };
-}
-
-/** Spending of each category in `month` compared with its average over the 3 previous months with data. */
-export function categoryAverages(ledger: Ledger, month: string, kind: "expense" | "charge"): Map<string, Cents> {
-  const previous: string[] = [];
-  const months = new Set(ledger.entries.map((e) => monthOf(e.date)));
-  for (let m = shiftMonth(month, -1); previous.length < 3 && m >= shiftMonth(month, -12); m = shiftMonth(m, -1)) if (months.has(m)) previous.push(m);
-  const totals = new Map<string, Cents>();
-  if (!previous.length) return totals;
-  for (const e of ledger.entries) {
-    if (e.kind !== kind || !previous.includes(monthOf(e.date))) continue;
-    totals.set(e.category, (totals.get(e.category) ?? 0) + e.amount);
-  }
-  for (const [id, total] of totals) totals.set(id, Math.round(total / previous.length));
-  return totals;
 }
 
 /** One line, as the hover cards of the year page show it. */

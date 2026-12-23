@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useMemo, useState, type CSSProperties } from "react";
+import { useActionState, useMemo, useState } from "react";
 import type { PlannedRow } from "../import/plan";
 import { formatDay, formatMoney, formatSigned, getCategory, KIND_LABELS, MAIN_ACCOUNT, type AccountNames, type Categories, type Kind } from "../money";
 import { commitImport, previewImport, type PreviewState } from "../server/actions";
@@ -58,9 +58,9 @@ export function ImportClient({ names }: { names: AccountNames }) {
   const [target, setTarget] = useState("");
   return (
     <div className="grid gap-10">
-      <form action={previewAction} className="mn-shape mn-paper mn-drop relative z-20 grid gap-4 p-6 sm:p-8" style={{ "--mn-tilt": "-0.8deg" } as CSSProperties}>
-        <span className="text-sm font-semibold tracking-wide text-zinc-500">[1 · Ton relevé]</span>
-        <p className="max-w-3xl text-zinc-700">
+      <form action={previewAction} className="mn-card mn-drop relative z-20 grid grid-cols-1 gap-4 p-6 sm:p-8">
+        <span className="mn-label">1 · Ton relevé</span>
+        <p className="max-w-3xl text-[var(--mn-body)]">
           Dépose l&apos;export CSV d&apos;un compte : <b>Caisse d&apos;Épargne</b> (compte ou livret), <b>Revolut</b> (relevé Excel, perso ou Pro) ou{" "}
           <b>Crédit Mutuel</b>. La banque est reconnue toute seule. Les opérations déjà là sont sautées, et les virements déjà vus depuis un autre compte
           sont rattachés : tu peux importer chaque mois, même avec des périodes qui se chevauchent.
@@ -72,13 +72,13 @@ export function ImportClient({ names }: { names: AccountNames }) {
             name="file"
             accept=".csv,text/csv"
             required
-            className="text-sm font-semibold text-zinc-700 file:mr-3 file:border-[3px] file:border-[var(--mn-ink)] file:bg-white file:px-4 file:py-2 file:font-bold"
+            className="text-sm font-semibold text-[var(--mn-body)] file:mr-3 file:h-10 file:rounded-full file:border file:border-solid file:border-[var(--mn-line-strong)] file:bg-[var(--mn-panel-2)] file:px-4 file:font-semibold file:text-[var(--mn-text)]"
           />
           <button disabled={previewing} className={buttonClass()}>
-            <span>{previewing ? "Lecture…" : "Analyser ▸"}</span>
+            <span>{previewing ? "Lecture…" : "Analyser"}</span>
           </button>
         </div>
-        {preview.error && <p className="font-bold text-[var(--mn-red)]">{preview.error}</p>}
+        {preview.error && <p className="font-semibold text-[var(--mn-red)]">{preview.error}</p>}
       </form>
 
       {/* A new analysis remounts the review with fresh drafts. */}
@@ -198,8 +198,8 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
   if (state.ok && state.result) {
     const r = state.result;
     return (
-      <div className="mn-shape mn-paper grid justify-items-start gap-4 p-8">
-        <span className="mn-stamp mn-slam text-3xl text-[var(--mn-ink)]" style={{ "--mn-tilt": "-6deg" } as CSSProperties}>
+      <div className="mn-card grid justify-items-start gap-4 p-8">
+        <span className="mn-badge mn-badge--good">
           Importé
         </span>
         <p className="text-lg font-semibold">
@@ -210,7 +210,7 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
         </p>
         <div className="flex flex-wrap gap-4">
           <Link href={`${BASE}/lignes`} className={buttonClass()}>
-            <span>Voir les lignes ▸</span>
+            <span>Voir les lignes</span>
           </Link>
           <Link href={BASE} className={buttonClass("dark")}>
             <span>Le mois</span>
@@ -224,9 +224,9 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
     <section className="grid gap-6">
       {/* What this export is, and what it brings. */}
       <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-        <div className="mn-shape grid content-start gap-4 p-6 sm:p-8" style={{ "--mn-shape": "var(--mn-panel)" } as CSSProperties}>
-          <span className="text-sm font-semibold tracking-wide text-[var(--mn-muted)]">[2 · Le récap]</span>
-          <h2 className="mn-punch text-3xl sm:text-4xl">
+        <div className="mn-card grid content-start gap-4 p-6 sm:p-8">
+          <span className="mn-label">2 · Le récap</span>
+          <h2 className="mn-display text-xl">
             {preview.bankName} → {preview.targetName}
           </h2>
           <p className="text-[var(--mn-muted)]">
@@ -238,7 +238,7 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
             <Count label="ignorées" value={ignored.length} />
             <Count label="déjà là" value={known.length} />
           </div>
-          <div className="grid grid-cols-2 gap-4 border-t-2 border-dashed border-white/10 pt-4 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-4 border border-dashed border-[var(--mn-line)] pt-4 sm:grid-cols-3">
             <Stat label="Entrées ajoutées" value={formatSigned(moneyIn)} />
             <Stat label="Sorties ajoutées" value={formatSigned(moneyOut)} accent />
             <Stat label="Net" value={formatSigned(moneyIn + moneyOut)} />
@@ -246,8 +246,8 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
           {byKind.size > 0 && (
             <ul className="flex flex-wrap gap-2 text-sm">
               {[...byKind].map(([kind, k]) => (
-                <li key={kind} className="flex items-center gap-2 border-2 border-white/15 px-2.5 py-1 font-semibold">
-                  <span className="h-2.5 w-2.5 rotate-45" style={{ background: KIND_COLORS[kind] }} aria-hidden />
+                <li key={kind} className="flex items-center gap-2 border-2 border-[var(--mn-line)] px-2.5 py-1 font-semibold">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: KIND_COLORS[kind] }} aria-hidden />
                   {KIND_LABELS[kind]} · {k.count} · {formatSigned(k.total)}
                 </li>
               ))}
@@ -258,14 +258,14 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
         <div className="grid content-start gap-6">
           <BalanceCheck after={after} gap={gap} plan={plan} checks={checks} isMain={!isLivret && targetId === MAIN_ACCOUNT.id} />
           {topCategories.length > 0 && (
-            <div className="mn-shape grid gap-2 p-6" style={{ "--mn-shape": "var(--mn-panel)" } as CSSProperties}>
-              <span className="text-sm font-semibold tracking-wide text-[var(--mn-muted)]">[Où part l&apos;argent ajouté]</span>
+            <div className="mn-card grid gap-2 p-6">
+              <span className="mn-label">Où part l&apos;argent ajouté</span>
               {topCategories.map(([key, c]) => (
                 <p key={key} className="flex justify-between gap-3 text-sm font-semibold">
                   <span>
                     {c.emoji} {c.label}
                   </span>
-                  <span className="text-[var(--mn-accent)]">{formatMoney(c.total)}</span>
+                  <span className="text-[var(--mn-text)]">{formatMoney(c.total)}</span>
                 </p>
               ))}
             </div>
@@ -273,15 +273,15 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
         </div>
       </div>
 
-      <div className="mn-shape grid gap-5 p-6 sm:p-8" style={{ "--mn-shape": "var(--mn-panel)" } as CSSProperties}>
+      <div className="mn-card grid gap-5 p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="mn-seg">
             {FILTERS.map((f) => (
               <button
                 key={f}
                 type="button"
                 onClick={() => setFilter(f)}
-                className={`mn-punch px-3 pb-1 pt-2 text-lg ${filter === f ? "bg-[var(--mn-accent)] text-[var(--mn-ink)]" : "mn-ghost"}`}
+                aria-pressed={filter === f}
               >
                 {f} ({counts[f]})
               </button>
@@ -302,7 +302,7 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
                 <li key={r.importId} className="flex items-center gap-3 px-3 py-1.5 text-sm text-[var(--mn-muted)]">
                   <span className="w-12 shrink-0">{shortDate(r.date)}</span>
                   <span className="min-w-0 flex-1 truncate">{r.label}</span>
-                  <span className="font-bold">{formatSigned(r.amount)}</span>
+                  <span className="font-semibold">{formatSigned(r.amount)}</span>
                 </li>
               ))}
             {known.length === 0 && <li className="py-8 text-center text-[var(--mn-muted)]">Rien de déjà importé dans ce fichier.</li>}
@@ -321,7 +321,6 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
                   targetId={targetId}
                   isLivret={isLivret}
                   onChange={(patch, same) => edit(i, patch, same)}
-                  tilt={i % 2 ? 0.2 : -0.2}
                 />
               ),
             )}
@@ -332,18 +331,18 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
 
       <form
         action={commitAction}
-        className="sticky bottom-4 z-30 flex flex-wrap items-center justify-between gap-4 border-[3px] border-[var(--mn-ink)] bg-white p-4 text-[var(--mn-ink)] shadow-[6px_6px_0_var(--mn-ink)]"
+        className="sticky bottom-20 lg:bottom-4 z-30 flex flex-wrap items-center justify-between gap-4 mn-popover p-4 text-[var(--mn-text)] "
       >
         <input type="hidden" name="rows" value={payload} />
         <input type="hidden" name="target" value={preview.target} />
         {plan.start !== null && <input type="hidden" name="start" value={plan.start} />}
         <p className="font-semibold">
-          <b className="mn-punch text-xl">{added.length}</b> à ajouter · <b className="mn-punch text-xl">{linked.length}</b> à rattacher · {ignored.length} ignorée
+          <b className="mn-display text-xl">{added.length}</b> à ajouter · <b className="mn-display text-xl">{linked.length}</b> à rattacher · {ignored.length} ignorée
           {ignored.length > 1 ? "s" : ""} · {rules} règle{rules > 1 ? "s" : ""} à retenir
         </p>
-        {state.error && <p className="w-full font-bold text-[var(--mn-red)]">{state.error}</p>}
+        {state.error && <p className="w-full font-semibold text-[var(--mn-red)]">{state.error}</p>}
         <button disabled={committing || added.length + linked.length === 0} className={buttonClass()}>
-          <span>{committing ? "Import…" : "Importer ▸"}</span>
+          <span>{committing ? "Import…" : "Importer"}</span>
         </button>
       </form>
     </section>
@@ -353,9 +352,8 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
 const shortDate = (date: string) => `${date.slice(8)}/${date.slice(5, 7)}/${date.slice(2, 4)}`;
 
 function Count({ label, value, tone }: { label: string; value: number; tone?: "accent" | "blue" }) {
-  const color = tone === "accent" ? "bg-[var(--mn-accent)] text-[var(--mn-ink)]" : tone === "blue" ? "bg-[#7cc4ff] text-[var(--mn-ink)]" : "bg-white/10";
   return (
-    <span className={`mn-punch -rotate-1 px-3 pb-1 pt-1.5 text-lg ${color}`}>
+    <span className={`mn-badge ${tone ? "!bg-[var(--mn-accent-soft)] !text-[var(--mn-text)]" : ""}`}>
       {value} {label}
     </span>
   );
@@ -364,8 +362,8 @@ function Count({ label, value, tone }: { label: string; value: number; tone?: "a
 function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
     <div>
-      <div className="text-xs font-bold uppercase tracking-wider text-[var(--mn-muted)]">{label}</div>
-      <div className={`mn-punch text-2xl ${accent ? "text-[var(--mn-accent)]" : ""}`}>{value}</div>
+      <div className="mn-label">{label}</div>
+      <div className={`mn-display text-2xl ${accent ? "text-[var(--mn-accent)]" : ""}`}>{value}</div>
     </div>
   );
 }
@@ -385,10 +383,10 @@ function BalanceCheck({
   isMain: boolean;
 }) {
   const verdict = gap ?? (checks.length ? checks.reduce((n, c) => n + Math.abs(c.after), 0) : null);
-  const tone = verdict === null ? "var(--mn-panel)" : verdict === 0 ? "color-mix(in srgb, #5ee08a 22%, var(--mn-panel))" : "color-mix(in srgb, var(--mn-red) 25%, var(--mn-panel))";
+  const tone = verdict === null ? "var(--mn-panel)" : verdict === 0 ? "color-mix(in srgb, var(--mn-good) 14%, var(--mn-panel))" : "color-mix(in srgb, var(--mn-red) 14%, var(--mn-panel))";
   return (
-    <div className="mn-shape grid gap-2 p-6" style={{ "--mn-shape": tone } as CSSProperties}>
-      <span className="text-sm font-semibold tracking-wide text-[var(--mn-muted)]">[Contrôle du solde]</span>
+    <div className="mn-card grid gap-2 p-6" style={{ background: tone }}>
+      <span className="mn-label">Contrôle du solde</span>
       {plan.start !== null && (
         <p className="text-sm">
           Premier import de ce compte : il avait <b>{formatMoney(plan.start)}</b> avant le {formatDay(plan.from)}.
@@ -400,7 +398,7 @@ function BalanceCheck({
         <>
           <p className="flex justify-between gap-3">
             <span>Monnaie après import, le {formatDay(plan.to)}</span>
-            <b className="mn-punch text-xl">{formatMoney(after)}</b>
+            <b className="mn-display text-xl">{formatMoney(after)}</b>
           </p>
           {checks.map((c) => (
             <p key={c.date} className="flex justify-between gap-3 text-sm">
@@ -415,9 +413,9 @@ function BalanceCheck({
             <>
               <p className="flex justify-between gap-3">
                 <span>Solde du relevé</span>
-                <b className="mn-punch text-xl">{formatMoney(plan.fileBalance)}</b>
+                <b className="mn-display text-xl">{formatMoney(plan.fileBalance)}</b>
               </p>
-              <p className="mn-punch text-lg">{gap === 0 ? "✓ Tout colle au centime" : `Écart de ${formatSigned(gap ?? 0)} : une ligne ignorée qui ne devait pas l'être ?`}</p>
+              <p className="mn-display text-lg">{gap === 0 ? "✓ Tout colle au centime" : `Écart de ${formatSigned(gap ?? 0)} : une ligne ignorée qui ne devait pas l'être ?`}</p>
             </>
           ) : (
             <p className="text-sm text-[var(--mn-muted)]">
@@ -443,7 +441,6 @@ function ReviewRow({
   targetId,
   isLivret,
   onChange,
-  tilt,
 }: {
   draft: Draft;
   categories: Categories;
@@ -451,7 +448,6 @@ function ReviewRow({
   targetId: string;
   isLivret: boolean;
   onChange: (patch: Partial<Draft>, sameLabel?: boolean) => void;
-  tilt: number;
 }) {
   const off = d.action === "ignore";
   const kinds: Kind[] = isLivret ? ["savings"] : (Object.keys(KIND_LABELS) as Kind[]);
@@ -459,31 +455,30 @@ function ReviewRow({
   const others = names.accounts.filter((a) => a.id !== targetId).map((a) => ({ value: a.id, label: a.name, emoji: a.emoji }));
   return (
     <li
-      className={`mn-shape grid items-center gap-3 px-4 py-3 focus-within:z-30 lg:grid-cols-[auto_minmax(0,1.3fr)_7rem_minmax(0,2.6fr)] ${off ? "opacity-45" : ""}`}
-      style={{ "--mn-shape": "var(--mn-panel-2)", transform: `rotate(${tilt}deg)` } as CSSProperties}
+      className={`mn-inset grid items-center gap-3 px-4 py-3 focus-within:z-30 lg:grid-cols-[auto_minmax(0,1.3fr)_7rem_minmax(0,2.6fr)] ${off ? "opacity-45" : ""}`}
     >
-      <label className="flex items-center gap-2 text-sm font-bold" title={off ? "Ignorée" : "Ajoutée"}>
-        <input type="checkbox" checked={!off} onChange={(e) => onChange({ action: e.target.checked ? "add" : "ignore" }, false)} className="h-5 w-5 accent-[var(--mn-accent)]" />
+      <label className="flex items-center gap-2 text-sm font-semibold" title={off ? "Ignorée" : "Ajoutée"}>
+        <input type="checkbox" checked={!off} onChange={(e) => onChange({ action: e.target.checked ? "add" : "ignore" }, false)} className="h-5 w-5" />
         <span className="w-16 text-[var(--mn-muted)]">{shortDate(d.row.date)}</span>
       </label>
 
       <div className="min-w-0">
-        <p className="truncate font-bold" title={d.row.detail}>
+        <p className="truncate font-semibold" title={d.row.detail}>
           {d.row.label}
         </p>
         <p className="truncate text-xs text-[var(--mn-muted)]" title={d.row.detail}>
-          <span className={d.row.suggestion.source === "default" ? "font-bold text-[var(--mn-yellow)]" : ""}>{SOURCES[d.row.suggestion.source]}</span>
+          <span className={d.row.suggestion.source === "default" ? "font-semibold text-[var(--mn-warn)]" : ""}>{SOURCES[d.row.suggestion.source]}</span>
           {d.row.type && ` · ${d.row.type}`}
           {d.remember && " · règle à retenir"}
         </p>
         {d.row.twin && (
-          <button type="button" onClick={() => onChange({ action: "link" }, false)} className="text-xs font-bold text-[#7cc4ff] underline underline-offset-2">
+          <button type="button" onClick={() => onChange({ action: "link" }, false)} className="text-xs font-semibold text-[var(--mn-accent)] underline underline-offset-2">
             🔗 Finalement, rattacher à « {d.row.twin.label} »
           </button>
         )}
       </div>
 
-      <span className={`mn-punch text-right text-xl ${d.row.amount < 0 ? "text-[var(--mn-accent)]" : "text-white"}`}>{formatSigned(d.row.amount)}</span>
+      <span className={`mn-display text-right text-xl ${d.row.amount < 0 ? "" : "!text-[var(--mn-good)]"}`}>{formatSigned(d.row.amount)}</span>
 
       <div className="grid gap-2 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <Picker
@@ -552,23 +547,22 @@ function TwinRow({ draft: d, names, onChange }: { draft: Draft; names: AccountNa
     twin.kind === "transfer" ? `${name(twin.account)} → ${name(twin.to)}` : twin.kind === "savings" ? `${name(twin.account)} ↔ ${twin.livret ? name(twin.livret) : "livret"}` : name(twin.account);
   return (
     <li
-      className="mn-shape grid items-center gap-3 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_7rem_auto]"
-      style={{ "--mn-shape": "var(--mn-panel-2)" } as CSSProperties}
+      className="mn-inset grid items-center gap-3 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_7rem_auto]"
     >
-      <span className="w-16 text-sm font-bold text-[var(--mn-muted)]">{shortDate(d.row.date)}</span>
+      <span className="w-16 text-sm font-semibold text-[var(--mn-muted)]">{shortDate(d.row.date)}</span>
       <div className="min-w-0">
-        <p className="truncate font-bold" title={d.row.detail}>
+        <p className="truncate font-semibold" title={d.row.detail}>
           {d.row.label}
         </p>
-        <p className="truncate text-xs text-[#7cc4ff]">
+        <p className="truncate text-xs text-[var(--mn-accent)]">
           🔗 même opération que « {twin.label} » du {shortDate(twin.date)} · {where}
         </p>
       </div>
-      <span className={`mn-punch text-right text-xl ${d.row.amount < 0 ? "text-[var(--mn-accent)]" : "text-white"}`}>{formatSigned(d.row.amount)}</span>
+      <span className={`mn-display text-right text-xl ${d.row.amount < 0 ? "" : "!text-[var(--mn-good)]"}`}>{formatSigned(d.row.amount)}</span>
       <button
         type="button"
         onClick={() => onChange({ action: "add" })}
-        className="text-sm font-bold underline decoration-[#7cc4ff] decoration-2 underline-offset-4 hover:text-white"
+        className="text-sm font-semibold underline decoration-[var(--k-transfer)] decoration-2 underline-offset-4 hover:text-[var(--mn-text)]"
         title="Ce n'est pas la même opération : l'ajouter comme une nouvelle ligne"
       >
         Pas la même

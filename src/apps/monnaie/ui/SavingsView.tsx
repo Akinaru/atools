@@ -1,6 +1,6 @@
-import type { CSSProperties } from "react";
 import {
   accountFlow,
+  dayMonth,
   daysInMonth,
   formatDay,
   formatMoney,
@@ -12,15 +12,21 @@ import {
   savingsDelta,
   shiftMonth,
   transferDelta,
+  valuationSteps,
   type Cents,
   type Entry,
   type Ledger,
+  type SavingsAccount,
 } from "../money";
-import { showMonth } from "../server/actions";
-import { Panel, PanelTitle, Paper, Screen, Tag } from "./kit";
-import { AnimatedMoney } from "./motion";
-import { BarFigure, ViewNav } from "./ViewNav";
+import { removeValuation, showMonth } from "../server/actions";
+import { ValuationForm } from "./forms";
+import { Icon } from "./icons";
+import { Delta, Panel, PanelTitle, squareClass, Tag, Tile, Tiles } from "./kit";
+import { ActionButton, AnimatedMoney } from "./motion";
+import { ValuationChart } from "./ValuationChart";
+import { ViewNav } from "./ViewNav";
 import { AccountLevelsChart } from "./YearCharts";
+import { Screen } from "./Screen";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const lastDay = (month: string) => `${month}-${pad(daysInMonth(month))}`;
@@ -28,7 +34,7 @@ const sum = (values: (Cents | null)[]) => values.reduce<Cents>((n, v) => n + (v 
 
 /**
  * The money put aside, one month at a time: the livrets and the business accounts (isSavingsAccount), day by day,
- * what went in and out, and the year around it. `month` is the one shown (◀ ▶), `today` is YYYY-MM-DD.
+ * what went in and out, and the year around it. `month` is the one shown, `today` is YYYY-MM-DD.
  */
 export function SavingsView({ ledger, month, today }: { ledger: Ledger; month: string; today: string }) {
   const days = Array.from({ length: daysInMonth(month) }, (_, i) => `${month}-${pad(i + 1)}`);
@@ -47,27 +53,35 @@ export function SavingsView({ ledger, month, today }: { ledger: Ledger; month: s
   const last = daily[0]?.values.findLastIndex((v) => v !== null) ?? -1;
   const end = last > 0 ? sum(daily.map((l) => l.values[last])) : start;
   const isCurrent = today.startsWith(month);
+  const tracked = ledger.savingsAccounts.filter((a) => a.tracked);
 
-  // What moved the savings this month, line by line, from the savings' side.
+  // What moved the savings this month, from the savings' side: the lines, then the values reported.
   const names = new Map(daily.map((l) => [l.id, l]));
-  const moves = ledger.entries
-    .filter((e) => e.date.startsWith(month))
-    .flatMap((e) => movesOf(e, ids).map((m) => ({ ...m, entry: e, account: names.get(m.id)! })))
-    .filter((m) => m.amount !== 0)
-    .sort((a, b) => b.entry.date.localeCompare(a.entry.date) || b.entry.createdAt.localeCompare(a.entry.createdAt));
-  const put = moves.filter((m) => m.kind === "transfer" && m.amount > 0).reduce((n, m) => n + m.amount, 0);
-  const taken = moves.filter((m) => m.kind === "transfer" && m.amount < 0).reduce((n, m) => n + m.amount, 0);
-  const interest = moves.filter((m) => m.kind === "interest").reduce((n, m) => n + m.amount, 0);
-  const business = moves.filter((m) => m.kind === "business").reduce((n, m) => n + m.amount, 0);
+  const moves: Move[] = [
+    ...ledger.entries.filter((e) => e.date.startsWith(month)).flatMap((e) => movesOf(e, ids)),
+    ...tracked
+      .filter((a) => ids.has(a.id))
+      .flatMap((a) => valuationSteps(ledger, a.id))
+      .filter(({ valuation }) => valuation.date.startsWith(month))
+      .map(({ valuation, change }) => ({ key: valuation.id, id: valuation.livret, kind: "valuation" as const, amount: change, date: valuation.date, label: `Valeur pointée à ${formatMoney(valuation.value)}`, createdAt: valuation.createdAt })),
+  ]
+    .filter((m) => m.amount !== 0 && m.date <= today)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  const total = (test: (m: Move) => boolean) => moves.reduce((n, m) => (test(m) ? n + m.amount : n), 0);
+  const figures = [
+    ["Versé", total((m) => m.kind === "transfer" && m.amount > 0)],
+    ["Retiré", total((m) => m.kind === "transfer" && m.amount < 0)],
+    ["Intérêts", total((m) => m.kind === "interest")],
+    ["Comptes pro", total((m) => m.kind === "business")],
+    ...(tracked.length ? [["Valeurs pointées", total((m) => m.kind === "valuation")] as const] : []),
+  ] as const;
 
-  const title = `${monthName(month)} ${year}`;
   return (
     <Screen
       section="epargne"
       title="Épargne"
-      subtitle={<p className="mn-punch text-2xl capitalize text-white">{title}</p>}
-      hints={["← → changer de mois"]}
-      actions={
+      subtitle={<span className="block first-letter:uppercase">{`${monthName(month)} ${year}`}</span>}
+      nav={
         <ViewNav
           prev={showMonth.bind(null, shiftMonth(month, -1))}
           next={showMonth.bind(null, shiftMonth(month, 1))}
@@ -76,131 +90,158 @@ export function SavingsView({ ledger, month, today }: { ledger: Ledger; month: s
           prevLabel="Mois précédent"
           nextLabel="Mois suivant"
           todayLabel="Ce mois-ci"
-          title={<span className="capitalize">{title}</span>}
-          summary={
-            <>
-              <BarFigure label="Épargne" value={formatMoney(end)} tone="var(--mn-yellow)" />
-              <BarFigure label="Ce mois" value={formatSigned(end - start)} tone={end < start ? "var(--mn-red)" : "#5ee08a"} />
-            </>
-          }
         />
       }
     >
-      {daily.length === 0 ? (
-        <Panel>
-          <p className="text-[var(--mn-muted)]">Aucun livret ni compte pro : ajoute-les dans Réglages &gt; Comptes.</p>
-        </Panel>
-      ) : (
-        <>
-          <div className="grid items-start gap-8 xl:grid-cols-[1.2fr_1fr]">
-            <Paper tilt={-1}>
-              <Tag className="!text-zinc-500">{isCurrent ? "Épargne aujourd'hui" : `Épargne fin ${monthName(month)}`}</Tag>
-              <p className="mn-punch mt-2 text-7xl sm:text-8xl">
-                <AnimatedMoney value={end} />
-              </p>
-              <p className="mt-2 font-semibold text-zinc-600">
-                <b className={end >= start ? "text-emerald-600" : "text-[var(--mn-red)]"}>{formatSigned(end - start)}</b> depuis le 1er (
-                {formatMoney(start)} au départ).
-              </p>
-              <div className="mt-7 grid grid-cols-2 gap-4 border-t-2 border-dashed border-zinc-200 pt-5 sm:grid-cols-4">
-                <Figure label="Versé" value={formatSigned(put)} />
-                <Figure label="Retiré" value={formatSigned(taken)} red={taken < 0} />
-                <Figure label="Intérêts" value={formatSigned(interest)} />
-                <Figure label="Comptes pro" value={formatSigned(business)} red={business < 0} />
-              </div>
-            </Paper>
-
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {daily.map((l, i) => {
-                const from = l.values[0] ?? 0;
-                const to = last > 0 ? (l.values[last] ?? from) : from;
-                return (
-                  <li key={l.id} className="mn-shape grid gap-1 px-5 py-4" style={{ "--mn-shape": "var(--mn-panel)", transform: `rotate(${i % 2 ? 0.6 : -0.6}deg)` } as CSSProperties}>
-                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--mn-muted)]">
-                      {l.emoji} {l.name}
-                      {l.type === "courant" && " · pro"}
-                    </span>
-                    <span className="mn-punch text-3xl text-[var(--mn-yellow)]">{formatMoney(to)}</span>
-                    <span className="text-sm text-[var(--mn-muted)]">
-                      <b className={to >= from ? "text-emerald-400" : "text-[var(--mn-red)]"}>{formatSigned(to - from)}</b> ce mois
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-
-          <Panel className="mt-10">
-            <PanelTitle aside={<Tag>jour par jour · survole un jour</Tag>}>Le mois</PanelTitle>
-            <AccountLevelsChart
-              points={days.map((d) => ({ label: String(Number(d.slice(8))), title: formatDay(d) }))}
-              levels={daily}
-              storageKey="monnaie:savings-hidden"
-              since="le 1er"
-            />
+      <div className="grid grid-cols-1 gap-2.5">
+        {daily.length === 0 ? (
+          <Panel>
+            <p className="text-[var(--mn-muted)]">Aucun livret ni compte pro : ajoute-les dans Réglages, onglet Comptes.</p>
           </Panel>
+        ) : (
+          <Tiles>
+            <Tile use="cote" lead weight={0} label={isCurrent ? "Épargne aujourd'hui" : `Épargne fin ${monthName(month)}`} value={<AnimatedMoney value={end} />}>
+              {formatSigned(end - start)} depuis début {monthName(month)}
+            </Tile>
+            {daily
+              .map((l) => ({ ...l, from: l.values[0] ?? 0, to: (last > 0 ? l.values[last] : l.values[0]) ?? 0 }))
+              .sort((x, y) => y.to - x.to)
+              .map((l) => (
+                <Tile key={l.id} weight={l.to / 10000} label={`${l.emoji} ${l.name}`} aside={end > 0 && `${Math.round((l.to / end) * 100)} %`} value={<AnimatedMoney value={l.to} />}>
+                  {l.to === l.from ? "inchangé ce mois" : `${formatSigned(l.to - l.from)} ce mois`}
+                </Tile>
+              ))}
+          </Tiles>
+        )}
 
-          <Panel className="mt-6">
-            <PanelTitle aside={<Tag>{moves.length} mouvement{moves.length > 1 ? "s" : ""}</Tag>}>Les mouvements</PanelTitle>
-            {moves.length ? (
-              <ul className="divide-y divide-white/10">
-                {moves.map((m, i) => (
-                  <li key={`${m.entry.id}-${m.id}-${i}`} className="flex items-center gap-4 py-2.5">
-                    <span className="w-24 shrink-0 text-sm font-bold text-[var(--mn-muted)]">
-                      {Number(m.entry.date.slice(8))} {monthShortName(month)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold">{m.entry.label}</span>
-                      <span className="block truncate text-sm text-[var(--mn-muted)]">
-                        {m.account.emoji} {m.account.name} · {MOVE_LABELS[m.kind]}
-                      </span>
-                    </span>
-                    <span className={`mn-punch text-xl ${m.amount < 0 ? "text-[var(--mn-red)]" : "text-[var(--mn-yellow)]"}`}>{formatSigned(m.amount)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[var(--mn-muted)]">Rien n&apos;a bougé ce mois-ci.</p>
-            )}
-          </Panel>
+        {tracked.map((a) => (
+          <TrackedPanel key={a.id} account={a} ledger={ledger} today={today} />
+        ))}
 
-          <Panel className="mt-6">
-            <PanelTitle aside={<Tag>fin de chaque mois</Tag>}>L&apos;année {year}</PanelTitle>
-            <AccountLevelsChart
-              points={yearMonths.slice(1).map((m) => ({ label: monthShortName(m).replace(".", ""), title: `Fin ${monthName(m)}` }))}
-              levels={monthly}
-              storageKey="monnaie:savings-hidden"
-              since="janvier"
-            />
-          </Panel>
-        </>
-      )}
+        {daily.length > 0 && (
+          <>
+            <Panel>
+              <PanelTitle aside={<Tag>jour par jour</Tag>}>{`${monthName(month)} ${year}`}</PanelTitle>
+              <AccountLevelsChart points={days.map((d) => ({ label: String(Number(d.slice(8))), title: formatDay(d) }))} levels={daily} storageKey="monnaie:savings-hidden" since="le 1er" />
+            </Panel>
+
+            <div className="grid items-start gap-2.5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+              <Panel>
+                <PanelTitle aside={<Tag>fin de chaque mois</Tag>}>Année {year}</PanelTitle>
+                <AccountLevelsChart
+                  points={yearMonths.slice(1).map((m) => ({ label: monthShortName(m).replace(".", ""), title: `Fin ${monthName(m)}` }))}
+                  levels={monthly}
+                  storageKey="monnaie:savings-hidden"
+                  since="janvier"
+                />
+              </Panel>
+              <Panel>
+                <PanelTitle aside={<Tag>{moves.length}</Tag>}>Mouvements du mois</PanelTitle>
+                <dl className="mb-3 grid grid-cols-2 gap-2.5">
+                  {figures
+                    .filter(([, value]) => value !== 0)
+                    .map(([label, value]) => (
+                      <div key={label} className="mn-inset px-4 py-3">
+                        <dt className="mn-label">{label}</dt>
+                        <dd className="mn-display text-base">{formatSigned(value)}</dd>
+                      </div>
+                    ))}
+                </dl>
+                {moves.length ? (
+                  <ul className="max-h-72 divide-y divide-[var(--mn-line)] overflow-y-auto text-sm">
+                    {moves.map((m) => (
+                      <li key={m.key} className="flex items-center gap-3 py-2.5">
+                        <span className="mn-label w-14 shrink-0">{dayMonth(m.date)}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium text-[var(--mn-text)]">{m.label}</span>
+                          <span className="mn-label block truncate">
+                            {names.get(m.id)!.name} · {MOVE_LABELS[m.kind]}
+                          </span>
+                        </span>
+                        <span className={`mn-display ${m.amount > 0 ? "!text-[var(--mn-good)]" : ""}`}>{formatSigned(m.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-[var(--mn-muted)]">Rien n&apos;a bougé ce mois-ci.</p>
+                )}
+              </Panel>
+            </div>
+          </>
+        )}
+      </div>
     </Screen>
   );
 }
 
-type MoveKind = "transfer" | "interest" | "business";
-const MOVE_LABELS: Record<MoveKind, string> = { transfer: "virement", interest: "intérêts", business: "compte pro" };
+/** A livret whose value is reported to me: its curve, a form for the next value, and every value so far. */
+function TrackedPanel({ account, ledger, today }: { account: SavingsAccount; ledger: Ledger; today: string }) {
+  const steps = valuationSteps(ledger, account.id);
+  const points = steps.map(({ valuation, change }) => ({ date: valuation.date, value: valuation.value, change }));
+  const latest = points.at(-1);
+  return (
+    <Panel id={account.id} className="scroll-mt-28">
+      <PanelTitle aside={<Tag>{latest ? `dernière valeur le ${dayMonth(latest.date)}` : "aucune valeur"}</Tag>}>
+        {account.emoji} {account.name}
+      </PanelTitle>
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div>
+          {latest ? (
+            <>
+              <p className="mb-5 flex flex-wrap items-center gap-3">
+                <span className="mn-display text-3xl">{formatMoney(latest.value)}</span>
+                {points.length > 1 && (
+                  <span className="mn-label flex items-center gap-2">
+                    <Delta value={latest.value - points[0].value} goodWhen="none" /> depuis le {dayMonth(points[0].date)}
+                  </span>
+                )}
+              </p>
+              <ValuationChart points={points} today={today} />
+            </>
+          ) : (
+            <p className="text-sm text-[var(--mn-muted)]">Note la première valeur qu&apos;on t&apos;a donnée, avec sa date : la courbe commence là.</p>
+          )}
+        </div>
+        <div className="grid content-start gap-2.5">
+          <ValuationForm livret={account.id} today={today} />
+          {steps.length > 0 && (
+            <ul className="divide-y divide-[var(--mn-line)] border-t border-[var(--mn-line)] text-sm">
+              {[...steps].reverse().map(({ valuation, change }, i) => (
+                <li key={valuation.id} className="flex items-center gap-3 py-1.5">
+                  <span className="flex-1">
+                    {dayMonth(valuation.date)} {valuation.date.slice(0, 4)}
+                  </span>
+                  {i < steps.length - 1 && <span className="tabular-nums text-[var(--mn-muted)]">{formatSigned(change)}</span>}
+                  <b className="w-24 text-right tabular-nums text-[var(--mn-text)]">{formatMoney(valuation.value)}</b>
+                  <ActionButton action={removeValuation.bind(null, valuation.id)} className={squareClass()} label={`Supprimer la valeur du ${dayMonth(valuation.date)}`} title="Supprimer">
+                    <Icon name="close" size={16} />
+                  </ActionButton>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-[0.8125rem] text-[var(--mn-muted)]">L&apos;écart entre deux valeurs mélange les gains et l&apos;argent ajouté. Il compte dans ton épargne, jamais dans tes revenus.</p>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+type MoveKind = "transfer" | "interest" | "business" | "valuation";
+type Move = { key: string; id: string; kind: MoveKind; amount: Cents; date: string; label: string; createdAt: string };
+const MOVE_LABELS: Record<MoveKind, string> = { transfer: "virement", interest: "intérêts", business: "compte pro", valuation: "valeur pointée" };
 
 /** What a line did to the savings accounts in `ids`: on a livret (transfer or interest), or on a business account. */
-function movesOf(e: Entry, ids: Set<string>): { id: string; kind: MoveKind; amount: Cents }[] {
+function movesOf(e: Entry, ids: Set<string>): Move[] {
+  const move = (id: string, kind: MoveKind, amount: Cents): Move => ({ key: `${e.id}-${id}`, id, kind, amount, date: e.date, label: e.label, createdAt: e.createdAt });
   if (e.kind === "savings") {
     const id = e.livret ?? "";
     if (!ids.has(id)) return [];
     const moved = transferDelta(e);
-    return [{ id, kind: moved ? "transfer" : "interest", amount: moved || savingsDelta(e) }];
+    return [move(id, moved ? "transfer" : "interest", moved || savingsDelta(e))];
   }
   return [...ids].flatMap((id) => {
     const amount = accountFlow(e, id);
-    return amount ? [{ id, kind: "business" as const, amount }] : [];
+    return amount ? [move(id, "business", amount)] : [];
   });
-}
-
-function Figure({ label, value, red = false }: { label: string; value: string; red?: boolean }) {
-  return (
-    <div>
-      <div className="text-xs font-bold uppercase tracking-wider text-zinc-500">{label}</div>
-      <div className={`mn-punch text-2xl ${red ? "text-[var(--mn-red)]" : ""}`}>{value}</div>
-    </div>
-  );
 }

@@ -10,7 +10,8 @@ import {
   getCategory,
   KIND_LABELS,
   MAIN_ACCOUNT,
-  savingsDelta,
+  savingsAccountBalances,
+  valuationsOf,
   type Entry,
   type Kind,
   type Ledger,
@@ -139,8 +140,7 @@ const TOOLS: Tool[] = [
       const names = namesOf(ledger);
       const dates = ledger.entries.map((e) => e.date).sort();
       const categories = categoriesOf(ledger);
-      const livretBalance = new Map(ledger.savingsAccounts.map((a) => [a.id, a.start ?? 0]));
-      for (const e of ledger.entries) if (e.kind === "savings" && e.livret && livretBalance.has(e.livret)) livretBalance.set(e.livret, livretBalance.get(e.livret)! + savingsDelta(e));
+      const livretBalance = savingsAccountBalances(ledger);
       return {
         today: new Date().toISOString().slice(0, 10),
         lines: ledger.entries.length,
@@ -152,7 +152,11 @@ const TOOLS: Tool[] = [
           personal: a.personal,
           balance: eur((a.start ?? 0) + ledger.entries.reduce((n, e) => n + accountFlow(e, a.id), 0)),
         })),
-        livrets: ledger.savingsAccounts.map((a) => ({ id: a.id, name: a.name, balance: eur(livretBalance.get(a.id) ?? 0) })),
+        livrets: ledger.savingsAccounts.map((a) => ({
+          id: a.id, name: a.name, balance: eur(livretBalance.get(a.id) ?? 0),
+          // Reported by hand (a trading bot): its variations are not income, and may include deposits.
+          ...(a.tracked && { trackedByHand: true, valuations: valuationsOf(ledger, a.id).map((v) => ({ date: v.date, value: eur(v.value) })) }),
+        })),
         goals: ledger.goals.map((g) => ({ name: g.name, target: eur(g.target), saved: eur(g.saved) })),
         debts: debtBalances(ledger.entries).filter((d) => d.iOwe || d.owesMe).map((d) => ({ person: d.person, iOwe: eur(d.iOwe), owesMe: eur(d.owesMe) })),
         monthlyBudgetForPlaisir: eur(ledger.settings.monthlyBudget),

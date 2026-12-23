@@ -5,6 +5,8 @@ import { BankFileError, decodeBankFile } from "./import/csv";
 import { planImport, resolveTarget, rowsAsSuggested } from "./import/plan";
 import {
   addEntry,
+  addValuation,
+  deleteValuation,
   deleteEntry,
   applyImport,
   LedgerError,
@@ -93,6 +95,37 @@ export const api: ApiRoute[] = [
         throw error;
       }
     },
+  },
+  {
+    method: "GET",
+    path: "valuations",
+    description: "Valeurs pointées des livrets suivis à la main (ex. le bot), les plus anciennes d'abord. Filtre : ?livret=<id>.",
+    handler: async ({ url }) => {
+      const livret = url.searchParams.get("livret");
+      const { valuations } = await readLedger();
+      return json(valuations.filter((v) => !livret || v.livret === livret).sort((a, b) => a.date.localeCompare(b.date)));
+    },
+  },
+  {
+    method: "POST",
+    path: "valuations",
+    description: "Pointe la valeur d'un livret suivi à la main. JSON : { livret (id), date (AAAA-MM-JJ), value (centimes) }. Une valeur par jour : la nouvelle remplace l'ancienne.",
+    handler: async ({ request }) => {
+      const body = await jsonBody(request);
+      if (body instanceof Response) return body;
+      try {
+        return json(await addValuation(body.livret, body.date, body.value), { status: 201 });
+      } catch (error) {
+        if (error instanceof LedgerError) return apiError(400, error.message);
+        throw error;
+      }
+    },
+  },
+  {
+    method: "DELETE",
+    path: "valuations/:id",
+    description: "Supprime une valeur pointée.",
+    handler: async ({ params }) => ((await deleteValuation(params.id)) ? new Response(null, { status: 204 }) : apiError(404, "Valeur introuvable.")),
   },
   {
     method: "GET",

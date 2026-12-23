@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState, useTransition, type CSSProperties } from "react";
 import type { CategoryYear, DaySpending, LineDetail } from "../insights";
 import { formatMoney, formatSigned, monthName, monthShortName, type AccountLevels, type Cents } from "../money";
+import { formatTick, moneyAxis } from "./axis";
+import { useWidth } from "./useWidth";
 import { openMonth } from "../server/actions";
 import { useEditEntry } from "./EntryEditor";
 import { useBusy } from "./motion";
@@ -13,12 +15,12 @@ import { useBusy } from "./motion";
 export type YearMonth = { month: string; income: Cents; charges: Cents; spent: Cents; saved: Cents; kept: Cents; savingsBalance: Cents; hasData: boolean };
 
 const SERIES = [
-  { key: "income", label: "Encaissé", color: "#e8e8ee", kind: "bar" },
-  { key: "charges", label: "Charges", color: "var(--mn-muted)", kind: "bar" },
-  { key: "spent", label: "Plaisir", color: "var(--mn-accent)", kind: "bar" },
-  { key: "saved", label: "Livret", color: "var(--mn-yellow)", kind: "bar" },
-  { key: "kept", label: "Gardé", color: "#5ee08a", kind: "line" },
-  { key: "savingsBalance", label: "Solde livret", color: "var(--mn-yellow)", kind: "line" },
+  { key: "income", label: "Encaissé", color: "var(--k-income)", kind: "bar" },
+  { key: "charges", label: "Charges", color: "var(--k-charge)", kind: "bar" },
+  { key: "spent", label: "Plaisir", color: "var(--k-expense)", kind: "bar" },
+  { key: "saved", label: "Épargne", color: "var(--k-savings)", kind: "bar" },
+  { key: "kept", label: "Gardé", color: "var(--mn-text)", kind: "line" },
+  { key: "savingsBalance", label: "Solde épargne", color: "var(--k-savings)", kind: "line" },
 ] as const;
 type SeriesKey = (typeof SERIES)[number]["key"];
 
@@ -61,12 +63,12 @@ function LinesCard({
   const editor = useEditEntry();
   const edit = interactive ? editor : null;
   return (
-    <div className={`${edit ? "" : "pointer-events-none"} absolute z-30 border-[3px] border-[var(--mn-ink)] bg-white p-3 text-[var(--mn-ink)] shadow-[4px_4px_0_var(--mn-ink)] ${className}`} style={style}>
-      <div className="flex items-baseline justify-between gap-3 border-b-2 border-dashed border-zinc-200 pb-1.5">
-        <span className="mn-punch truncate text-base capitalize">{title}</span>
-        <span className="mn-punch shrink-0 text-base text-[var(--mn-accent)]">{formatMoney(total)}</span>
+    <div className={`${edit ? "" : "pointer-events-none"} absolute z-30 mn-popover p-3 text-[var(--mn-text)]  ${className}`} style={style}>
+      <div className="flex items-baseline justify-between gap-3 border-b border-[var(--mn-line)] pb-1.5">
+        <span className="mn-display truncate text-base capitalize">{title}</span>
+        <span className="mn-display shrink-0 text-base text-[var(--mn-accent)]">{formatMoney(total)}</span>
         {onClose && (
-          <button type="button" onClick={onClose} aria-label="Fermer" className="shrink-0 text-sm font-black hover:text-[var(--mn-accent)]">
+          <button type="button" onClick={onClose} aria-label="Fermer" className="shrink-0 text-sm font-semibold hover:text-[var(--mn-accent)]">
             ✕
           </button>
         )}
@@ -76,24 +78,24 @@ function LinesCard({
           {lines.slice(0, max).map((l) => (
             <li
               key={l.id}
-              className={`flex items-baseline gap-2 ${edit ? "-mx-1 cursor-pointer px-1 hover:bg-[var(--mn-accent)]" : ""}`}
+              className={`flex items-baseline gap-2 ${edit ? "-mx-1 cursor-pointer rounded-md px-1 hover:bg-[var(--mn-hover)]" : ""}`}
               onClick={edit ? () => edit(l.id) : undefined}
               title={edit ? "Modifier" : undefined}
             >
-              {showDate && <span className="w-12 shrink-0 font-bold text-zinc-500">{dayMonth(l.date)}</span>}
+              {showDate && <span className="w-12 shrink-0 font-semibold text-[var(--mn-muted)]">{dayMonth(l.date)}</span>}
               {showLabel && (
                 <span className="min-w-0 flex-1 truncate font-semibold">
                   {l.emoji && <span className="mr-1">{l.emoji}</span>}
                   {l.label}
                 </span>
               )}
-              <span className={`shrink-0 font-bold ${showLabel ? "" : "ml-auto"}`}>{formatMoney(l.amount)}</span>
+              <span className={`shrink-0 font-semibold ${showLabel ? "" : "ml-auto"}`}>{formatMoney(l.amount)}</span>
             </li>
           ))}
-          {lines.length > max && <li className="col-span-full pt-0.5 text-xs font-semibold text-zinc-500">+ {lines.length - max} autre{lines.length - max > 1 ? "s" : ""}</li>}
+          {lines.length > max && <li className="col-span-full pt-0.5 text-xs font-semibold text-[var(--mn-muted)]">+ {lines.length - max} autre{lines.length - max > 1 ? "s" : ""}</li>}
         </ul>
       ) : (
-        <p className="mt-1.5 text-[13px] font-semibold text-zinc-500">rien cramé 🙌</p>
+        <p className="mt-1.5 text-[13px] font-semibold text-[var(--mn-muted)]">Rien dépensé</p>
       )}
     </div>
   );
@@ -124,6 +126,12 @@ function useStoredSet<T extends string>(key: string, initial: T[]) {
   return [set, setSet] as const;
 }
 
+/** Where a chart's card goes: beside the point; on a phone, against the opposite edge so that it stays on screen. */
+function besidePoint(x: number, width: number): CSSProperties {
+  if (width < 560) return x > width / 2 ? { left: 0 } : { right: 0 };
+  return { left: x, transform: x > width * 0.6 ? "translateX(calc(-100% - 16px))" : "translateX(16px)" };
+}
+
 /** Toggle chip of a series, in the app's style. */
 function Chip({ on, color, label, onClick, dashed = false }: { on: boolean; color: string; label: string; onClick: () => void; dashed?: boolean }) {
   return (
@@ -131,11 +139,11 @@ function Chip({ on, color, label, onClick, dashed = false }: { on: boolean; colo
       type="button"
       onClick={onClick}
       aria-pressed={on}
-      className={`flex items-center gap-2 border-2 px-3 pb-1 pt-1.5 text-sm font-bold transition ${on ? "-rotate-1 border-[var(--mn-ink)] bg-white text-[var(--mn-ink)] shadow-[3px_3px_0_var(--mn-ink)]" : "border-white/20 text-[var(--mn-muted)] hover:border-white/50 hover:text-white"}`}
+      className="mn-chip"
     >
       <span
         aria-hidden
-        className={dashed ? "h-0 w-4 border-t-[3px] border-dashed" : "h-3 w-3 border-2 border-[var(--mn-ink)]"}
+        className={dashed ? "h-0 w-4 border-t-2 border-dashed" : "h-2.5 w-2.5 rounded-full"}
         style={dashed ? { borderColor: color } : { background: color }}
       />
       {label}
@@ -152,13 +160,12 @@ export function YearFlowChart({ months, current }: { months: YearMonth[]; curren
 
   const bars = SERIES.filter((s) => s.kind === "bar" && active.has(s.key));
   const lines = SERIES.filter((s) => s.kind === "line" && active.has(s.key));
-  const W = 960;
+  const [box, W] = useWidth(960);
   const H = 320;
-  const PAD = 84;
+  const PAD = W < 560 ? 60 : 84;
   const slot = (W - PAD - 12) / 12;
   const values = months.flatMap((m) => [...bars, ...lines].map((s) => m[s.key]));
-  const top = Math.max(1, ...values);
-  const bottom = Math.min(0, ...values);
+  const { top, bottom, ticks } = moneyAxis(values);
   const y = (v: number) => 10 + (1 - (v - bottom) / (top - bottom)) * (H - 20);
   const barWidth = bars.length ? Math.min(22, (slot * 0.72) / bars.length) : 0;
   const lastData = months.findLastIndex((m) => m.hasData);
@@ -182,27 +189,24 @@ export function YearFlowChart({ months, current }: { months: YearMonth[]; curren
           <Chip key={s.key} on={active.has(s.key)} color={s.color} label={s.label} dashed={s.kind === "line"} onClick={() => toggle(s.key)} />
         ))}
       </div>
-      <div className="relative">
+      <div ref={box} className="relative">
         <svg viewBox={`0 0 ${W} ${H + 30}`} className={`w-full overflow-visible ${pending ? "opacity-60" : ""}`} role="img" aria-label="Flux de l'année mois par mois" onPointerLeave={() => setHover(null)}>
-          {[0, 0.25, 0.5, 0.75, 1].map((f) => {
-            const v = Math.round(bottom + (top - bottom) * f);
-            return (
-              <g key={f}>
-                <line x1={PAD} x2={W - 12} y1={y(v)} y2={y(v)} stroke="rgba(255,255,255,0.07)" />
-                <text x={PAD - 10} y={y(v) + 4} textAnchor="end" fontSize="12" fill="#7b7c86">
-                  {formatMoney(v)}
+          {ticks.map((v) => (
+              <g key={v}>
+                <line x1={PAD} x2={W - 12} y1={y(v)} y2={y(v)} stroke="var(--mn-line)" />
+                <text x={PAD - 10} y={y(v) + 4} textAnchor="end" fontSize="12" fill="var(--mn-muted)">
+                  {formatTick(v)}
                 </text>
               </g>
-            );
-          })}
-          {bottom < 0 && <line x1={PAD} x2={W - 12} y1={y(0)} y2={y(0)} stroke="rgba(255,255,255,0.3)" />}
+            ))}
+          {bottom < 0 && <line x1={PAD} x2={W - 12} y1={y(0)} y2={y(0)} stroke="var(--mn-line-strong)" />}
 
           {months.map((m, i) => {
             const x0 = PAD + slot * i;
             const groupStart = x0 + (slot - barWidth * bars.length) / 2;
             return (
               <g key={m.month} onPointerEnter={() => setHover(i)} onClick={() => open(i)} className={m.hasData ? "cursor-pointer" : ""}>
-                <rect x={x0} y={0} width={slot} height={H} fill={hover === i ? "rgba(255,255,255,0.06)" : m.month === current ? "rgba(255,122,47,0.06)" : "transparent"} />
+                <rect x={x0} y={0} width={slot} height={H} fill={hover === i ? "var(--mn-hover)" : m.month === current ? "var(--mn-accent-soft)" : "transparent"} />
                 {bars.map((s, j) => {
                   const v = Math.max(m[s.key], 0);
                   return (
@@ -212,14 +216,15 @@ export function YearFlowChart({ months, current }: { months: YearMonth[]; curren
                       y={y(v)}
                       width={barWidth - 2}
                       height={Math.max(0, y(0) - y(v))}
+                      rx={3}
                       fill={s.color}
                       className="mn-bar"
                       style={{ animationDelay: `${i * 25}ms` } as CSSProperties}
                     />
                   );
                 })}
-                <text x={x0 + slot / 2} y={H + 22} textAnchor="middle" fontSize="14" fontWeight="700" fill={m.month === current ? "#fff" : m.hasData ? "#9a9cab" : "#4a4c5c"}>
-                  {short(m.month)}
+                <text x={x0 + slot / 2} y={H + 22} textAnchor="middle" fontSize="12" fontWeight="500" fill={m.month === current ? "var(--mn-text)" : m.hasData ? "var(--mn-muted)" : "var(--mn-line-strong)"}>
+                  {W < 560 ? short(m.month)[0].toUpperCase() : short(m.month)}
                 </text>
               </g>
             );
@@ -234,13 +239,13 @@ export function YearFlowChart({ months, current }: { months: YearMonth[]; curren
                   pathLength={1}
                   fill="none"
                   stroke={s.color}
-                  strokeWidth="3"
+                  strokeWidth="2"
                   strokeDasharray={s.key === "savingsBalance" ? "2 7" : undefined}
                   strokeLinecap="round"
                   className={s.key === "savingsBalance" ? "" : "mn-draw"}
                 />
                 {points.map(([px, py], i) => (
-                  <circle key={i} cx={px} cy={py} r={hover === i ? 6 : 4} fill={s.color} stroke="var(--mn-ink)" strokeWidth="2" />
+                  <circle key={i} cx={px} cy={py} r={hover === i ? 6 : 4} fill={s.color} stroke="var(--mn-panel)" strokeWidth="2" />
                 ))}
               </g>
             );
@@ -249,25 +254,25 @@ export function YearFlowChart({ months, current }: { months: YearMonth[]; curren
 
         {hover !== null && (
           <div
-            className="pointer-events-none absolute top-0 z-10 min-w-56 border-[3px] border-[var(--mn-ink)] bg-white px-3 py-2 text-sm text-[var(--mn-ink)] shadow-[4px_4px_0_var(--mn-ink)]"
-            style={{ left: `${((PAD + slot * hover + slot / 2) / W) * 100}%`, transform: hover > 7 ? "translateX(calc(-100% - 16px)) rotate(-1deg)" : "translateX(16px) rotate(1deg)" }}
+            className="pointer-events-none absolute top-0 z-10 min-w-56 mn-popover px-3 py-2 text-sm text-[var(--mn-text)] "
+            style={besidePoint(PAD + slot * hover + slot / 2, W)}
           >
-            <p className="mn-punch mb-1 text-base capitalize">{monthName(months[hover].month)}</p>
+            <p className="mn-display mb-1 text-base capitalize">{monthName(months[hover].month)}</p>
             {months[hover].hasData ? (
               <>
                 {SERIES.filter((s) => active.has(s.key)).map((s) => (
                   <p key={s.key} className="flex items-center justify-between gap-4 font-semibold">
                     <span className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 border border-[var(--mn-ink)]" style={{ background: s.color }} />
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
                       {s.label}
                     </span>
                     <span>{s.key === "kept" || s.key === "saved" ? formatSigned(months[hover][s.key]) : formatMoney(months[hover][s.key])}</span>
                   </p>
                 ))}
-                <p className="mt-1.5 border-t-2 border-dashed border-zinc-200 pt-1.5 text-xs font-bold uppercase tracking-wider text-zinc-500">Clique pour ouvrir le mois</p>
+                <p className="mt-1.5 border-[var(--mn-line)] pt-1.5 mn-label">Clique pour ouvrir le mois</p>
               </>
             ) : (
-              <p className="text-zinc-500">Pas encore de données.</p>
+              <p className="text-[var(--mn-muted)]">Pas encore de données.</p>
             )}
           </div>
         )}
@@ -276,8 +281,8 @@ export function YearFlowChart({ months, current }: { months: YearMonth[]; curren
   );
 }
 
-// Distinct hues (the orange accent is the total's): one per account, so no two curves look alike.
-const ACCOUNT_COLORS = ["#e8e8ee", "#fec83e", "#5ee08a", "#4fa3ff", "#c58cff", "#ff6fae", "#3ee0d0", "#b8e04a"];
+// One hue per account, in a fixed order checked for color blindness; the total is white and dashed.
+const ACCOUNT_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
 
 /**
  * Level of each account at the end of every month of the year, and their total. `months` starts with the
@@ -295,7 +300,7 @@ export function AccountLevelsChart({
   levels: AccountLevels[];
   /** Where the hidden accounts are remembered in this browser. */
   storageKey: string;
-  /** Offer the Tout / Épargne / Quotidien shortcuts. */
+  /** The full version: the Tout / Épargne / Quotidien shortcuts, and a card per account under the chart. */
   views?: boolean;
   /** "janvier", "le 1er" : what the cards compare with. */
   since: string;
@@ -311,7 +316,7 @@ export function AccountLevelsChart({
       emoji: "Σ",
       type: "courant" as const,
       personal: true,
-      color: "var(--mn-accent)",
+      color: "var(--mn-text)",
       total: true,
       // The accounts shown only; unknown as soon as one of them is unknown.
       values: levels[0].values.map((_, i) => (counted.every((l) => l.values[i] !== null) ? counted.reduce((n, l) => n + (l.values[i] ?? 0), 0) : null)),
@@ -332,16 +337,15 @@ export function AccountLevelsChart({
   const [focus, setFocus] = useState<string | null>(null);
   const shown = series.filter((s) => !hidden.has(s.id));
   const faded = (id: string) => focus !== null && focus !== id;
-  const W = 960;
+  const [box, W] = useWidth(960);
   const H = 300;
-  const PAD = 84;
+  const PAD = W < 560 ? 60 : 84;
   const slot = (W - PAD - 12) / points.length;
   // Many points (the days of a month): a label every few, dots only where the pointer is.
-  const every = Math.ceil(points.length / 12);
+  const every = Math.ceil(points.length / Math.min((W - PAD) / 40, 12));
   const dense = points.length > 16;
   const values = shown.flatMap((s) => s.values.slice(1).filter((v): v is number => v !== null));
-  const top = Math.max(1, ...values);
-  const bottom = Math.min(0, ...values);
+  const { top, bottom, ticks } = moneyAxis(values);
   const y = (v: number) => 10 + (1 - (v - bottom) / (top - bottom || 1)) * (H - 20);
   const x = (i: number) => PAD + slot * i + slot / 2;
   const toggle = (id: string) =>
@@ -354,10 +358,10 @@ export function AccountLevelsChart({
   const last = (s: (typeof series)[number]) => s.values.findLastIndex((v) => v !== null);
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       {withViews && (
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex border-2 border-[var(--mn-ink)] bg-white" role="group" aria-label="Quels comptes">
+        <div className="mn-seg" role="group" aria-label="Quels comptes">
           {views.map((v) => (
             <button
               key={v.key}
@@ -365,7 +369,6 @@ export function AccountLevelsChart({
               onClick={() => showOnly(v.ids)}
               aria-pressed={view === v.key}
               title={v.key === "savings" ? "Livrets et comptes pro : là où l'argent dort" : v.key === "everyday" ? "Les comptes avec lesquels tu paies" : "Tous les comptes"}
-              className={`mn-punch px-4 pb-1.5 pt-2.5 text-base transition ${view === v.key ? "bg-[var(--mn-ink)] text-[var(--mn-accent)]" : "text-[var(--mn-ink)] hover:bg-zinc-100"}`}
             >
               {v.label}
             </button>
@@ -383,25 +386,22 @@ export function AccountLevelsChart({
           </span>
         ))}
       </div>
-      <div className="relative">
+      <div ref={box} className="relative">
         <svg viewBox={`0 0 ${W} ${H + 30}`} className="w-full overflow-visible" role="img" aria-label="Niveau des comptes" onPointerLeave={() => setHover(null)}>
-          {[0, 0.25, 0.5, 0.75, 1].map((f) => {
-            const v = Math.round(bottom + (top - bottom) * f);
-            return (
-              <g key={f}>
-                <line x1={PAD} x2={W - 12} y1={y(v)} y2={y(v)} stroke="rgba(255,255,255,0.07)" />
-                <text x={PAD - 10} y={y(v) + 4} textAnchor="end" fontSize="12" fill="#7b7c86">
-                  {formatMoney(v)}
+          {ticks.map((v) => (
+              <g key={v}>
+                <line x1={PAD} x2={W - 12} y1={y(v)} y2={y(v)} stroke="var(--mn-line)" />
+                <text x={PAD - 10} y={y(v) + 4} textAnchor="end" fontSize="12" fill="var(--mn-muted)">
+                  {formatTick(v)}
                 </text>
               </g>
-            );
-          })}
-          {bottom < 0 && <line x1={PAD} x2={W - 12} y1={y(0)} y2={y(0)} stroke="rgba(255,255,255,0.3)" />}
+            ))}
+          {bottom < 0 && <line x1={PAD} x2={W - 12} y1={y(0)} y2={y(0)} stroke="var(--mn-line-strong)" />}
           {points.map((p, i) => (
             <g key={i} onPointerEnter={() => setHover(i + 1)}>
-              <rect x={PAD + slot * i} y={0} width={slot} height={H} fill={hover === i + 1 ? "rgba(255,255,255,0.06)" : "transparent"} />
+              <rect x={PAD + slot * i} y={0} width={slot} height={H} fill={hover === i + 1 ? "var(--mn-hover)" : "transparent"} />
               {i % every === 0 && (
-                <text x={x(i)} y={H + 22} textAnchor="middle" fontSize="14" fontWeight="700" fill={series[0].values[i + 1] === null ? "#4a4c5c" : "#9a9cab"}>
+                <text x={x(i)} y={H + 22} textAnchor="middle" fontSize="12" fontWeight="500" fill={series[0].values[i + 1] === null ? "var(--mn-line-strong)" : "var(--mn-muted)"}>
                   {p.label}
                 </text>
               )}
@@ -413,17 +413,17 @@ export function AccountLevelsChart({
               <g key={`${s.id}-${hidden.size}`} pointerEvents="none" className="transition-opacity duration-200" opacity={faded(s.id) ? 0.12 : 1}>
                 <path
                   d={points.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)},${py.toFixed(1)}`).join("")}
-                  pathLength={1}
+                  pathLength={s.total ? undefined : 1}
                   fill="none"
                   stroke={s.color}
-                  strokeWidth={focus === s.id ? 6 : s.total ? 3 : 3.5}
+                  strokeWidth={focus === s.id ? 3.5 : 2}
                   strokeDasharray={s.total ? "2 7" : undefined}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   className={s.total ? "" : "mn-draw"}
                 />
                 {points.map(([px, py], i) => (
-                  <circle key={i} cx={px} cy={py} r={hover === i + 1 ? (dense ? 5 : 6) : dense ? 0 : 3.5} fill={s.color} stroke="var(--mn-ink)" strokeWidth="2" />
+                  <circle key={i} cx={px} cy={py} r={hover === i + 1 ? (dense ? 5 : 6) : dense ? 0 : 3.5} fill={s.color} stroke="var(--mn-panel)" strokeWidth="2" />
                 ))}
               </g>
             );
@@ -432,24 +432,24 @@ export function AccountLevelsChart({
 
         {hover !== null && (
           <div
-            className="pointer-events-none absolute top-0 z-10 min-w-64 border-[3px] border-[var(--mn-ink)] bg-white px-3 py-2 text-sm text-[var(--mn-ink)] shadow-[4px_4px_0_var(--mn-ink)]"
-            style={{ left: `${(x(hover - 1) / W) * 100}%`, transform: hover > points.length * 0.66 ? "translateX(calc(-100% - 16px)) rotate(-1deg)" : "translateX(16px) rotate(1deg)" }}
+            className="pointer-events-none absolute top-0 z-10 min-w-64 mn-popover px-3 py-2 text-sm text-[var(--mn-text)] "
+            style={besidePoint(x(hover - 1), W)}
           >
-            <p className="mn-punch mb-1 text-base">{points[hover - 1].title}</p>
+            <p className="mn-display mb-1 text-base">{points[hover - 1].title}</p>
             {/* Only the accounts on the chart. */}
             {shown.map((s) => {
               const v = s.values[hover];
               const before = s.values[hover - 1];
               return (
-                <p key={s.id} className={`flex items-center justify-between gap-4 font-semibold ${s.total ? "mt-1 border-t-2 border-dashed border-zinc-200 pt-1" : ""}`}>
+                <p key={s.id} className={`flex items-center justify-between gap-4 font-semibold ${s.total ? "mt-1 border-[var(--mn-line)] pt-1" : ""}`}>
                   <span className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 border border-[var(--mn-ink)]" style={{ background: s.color }} />
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
                     {s.name}
                   </span>
                   <span className="text-right">
                     {v === null ? "—" : formatMoney(v)}
                     {v !== null && before !== null && v !== before && (
-                      <span className={`ml-2 text-xs ${v > before ? "text-emerald-600" : "text-[var(--mn-red)]"}`}>{formatSigned(v - before)}</span>
+                      <span className={`ml-2 text-xs ${v > before ? "text-[var(--mn-good)]" : "text-[var(--mn-red)]"}`}>{formatSigned(v - before)}</span>
                     )}
                   </span>
                 </p>
@@ -460,6 +460,7 @@ export function AccountLevelsChart({
       </div>
 
       {/* Each account over the period: from its start to its last known point. */}
+      {withViews && (
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {series.map((s) => {
           const end = last(s);
@@ -472,22 +473,20 @@ export function AccountLevelsChart({
               onPointerLeave={() => setFocus(null)}
               onClick={() => toggle(s.id)}
               title={hidden.has(s.id) ? "Afficher la courbe" : "Masquer la courbe"}
-              className={`mn-shape grid cursor-pointer gap-1 py-3 pl-6 pr-4 transition ${hidden.has(s.id) ? "opacity-40" : ""} ${focus === s.id ? "-translate-y-0.5" : ""}`}
-              style={{ "--mn-shape": s.total ? "var(--mn-ink)" : "var(--mn-panel-2)" } as CSSProperties}
+              className={`mn-inset grid cursor-pointer gap-1 px-4 py-3 transition ${hidden.has(s.id) ? "opacity-40" : ""} ${focus === s.id ? "-translate-y-0.5" : ""}`}
             >
-              {/* The curve's color, as a thick band down the card. */}
-              <span aria-hidden className="absolute bottom-2 left-1.5 top-2 w-2" style={{ background: s.total ? `repeating-linear-gradient(${s.color} 0 6px, transparent 6px 10px)` : s.color }} />
-              <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: s.color }}>
+              <span className="mn-label flex items-center gap-2">
+                <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
                 {s.emoji} {s.name}
               </span>
               <span className="flex items-end justify-between gap-3">
-                <span className="mn-punch text-2xl">{value === null ? "—" : formatMoney(value)}</span>
+                <span className="mn-display text-2xl">{value === null ? "—" : formatMoney(value)}</span>
                 <Spark values={s.values.slice(1)} color={s.color} />
               </span>
               <span className="text-sm text-[var(--mn-muted)]">
                 {value !== null && start !== null ? (
                   <>
-                    <b className={value >= start ? "text-emerald-400" : "text-[var(--mn-red)]"}>{formatSigned(value - start)}</b> depuis {since}
+                    <b className={value >= start ? "text-[var(--mn-good)]" : "text-[var(--mn-red)]"}>{formatSigned(value - start)}</b> depuis {since}
                   </>
                 ) : (
                   "pas de niveau connu au départ"
@@ -497,6 +496,7 @@ export function AccountLevelsChart({
           );
         })}
       </ul>
+      )}
     </div>
   );
 }
@@ -523,9 +523,9 @@ export function CategoryExplorer({ expense, charge, year }: { expense: CategoryY
   }, [selected]);
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex border-2 border-[var(--mn-ink)] bg-white" role="tablist" aria-label="Type">
+        <div className="mn-seg" role="tablist" aria-label="Type">
           {(
             [
               ["expense", "Plaisir"],
@@ -538,21 +538,20 @@ export function CategoryExplorer({ expense, charge, year }: { expense: CategoryY
               role="tab"
               aria-selected={kind === key}
               onClick={() => (setKind(key), setSelectedId(null))}
-              className={`mn-punch px-4 pb-1.5 pt-2.5 text-base transition ${kind === key ? "bg-[var(--mn-ink)] text-[var(--mn-accent)]" : "text-[var(--mn-ink)] hover:bg-zinc-100"}`}
             >
               {label}
             </button>
           ))}
         </div>
         <span className="text-sm text-[var(--mn-muted)]">
-          {list.length} catégories · <b className="text-white">{formatMoney(list.reduce((n, c) => n + c.total, 0))}</b> en {year}
+          {list.length} catégories · <b className="text-[var(--mn-text)]">{formatMoney(list.reduce((n, c) => n + c.total, 0))}</b> en {year}
         </span>
       </div>
 
       {list.length === 0 ? (
         <p className="py-6 text-[var(--mn-muted)]">Rien cette année.</p>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
           <ul className="grid gap-1.5">
             {list.map((c) => {
               const on = c.category.id === selected?.category.id;
@@ -562,18 +561,18 @@ export function CategoryExplorer({ expense, charge, year }: { expense: CategoryY
                     type="button"
                     onClick={() => setSelectedId(c.category.id)}
                     aria-pressed={on}
-                    className={`grid w-full gap-1.5 px-3 py-2 text-left transition ${on ? "-rotate-[0.6deg] bg-white text-[var(--mn-ink)] shadow-[4px_4px_0_var(--mn-ink)]" : "hover:bg-white/5"}`}
+                    className={`grid w-full gap-2 rounded-xl px-3 py-2 text-left transition ${on ? "bg-[var(--mn-accent-soft)]" : "hover:bg-[var(--mn-hover)]"}`}
                   >
                     <span className="flex items-baseline justify-between gap-3">
-                      <span className="mn-punch text-lg">
+                      <span className="truncate text-sm font-medium">
                         {c.category.emoji} {c.category.label}
                       </span>
-                      <span className={`text-sm font-bold ${on ? "" : "text-zinc-300"}`}>
+                      <span className={`text-sm font-semibold ${on ? "" : "text-[var(--mn-body)]"}`}>
                         {formatMoney(c.total)} · {Math.round((c.total / total) * 100)} %
                       </span>
                     </span>
-                    <span className={`h-2 ${on ? "bg-zinc-200" : "bg-black/30"}`}>
-                      <span className="mn-grow block h-full" style={{ width: `${(c.total / list[0].total) * 100}%`, background: on ? "var(--mn-accent)" : "#6b6e85" }} />
+                    <span className={`h-2 overflow-hidden rounded-full bg-[var(--mn-panel-2)]`}>
+                      <span className="mn-grow block h-full" style={{ width: `${(c.total / list[0].total) * 100}%`, background: on ? "var(--mn-accent)" : "var(--mn-faint)" }} />
                     </span>
                   </button>
                 </li>
@@ -582,17 +581,17 @@ export function CategoryExplorer({ expense, charge, year }: { expense: CategoryY
           </ul>
 
           {selected && stats && (
-            <div key={`${kind}-${selected.category.id}`} className="mn-shape mn-paper mn-drop grid gap-5 p-6" style={{ "--mn-tilt": "0.5deg" } as CSSProperties}>
+            <div key={`${kind}-${selected.category.id}`} className="mn-inset grid content-start gap-5 p-5">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <span className="text-sm font-semibold text-zinc-500">[{kind === "expense" ? "Plaisir" : "Charge"}]</span>
-                  <h3 className="mn-punch text-4xl">
+                  <span className="mn-label">{kind === "expense" ? "Plaisir" : "Charge"}</span>
+                  <h3 className="mn-display text-2xl">
                     {selected.category.emoji} {selected.category.label}
                   </h3>
                 </div>
-                <p className="mn-punch text-4xl">{formatMoney(selected.total)}</p>
+                <p className="mn-display text-2xl">{formatMoney(selected.total)}</p>
               </div>
-              <div className="grid grid-cols-3 gap-3 border-y-2 border-dashed border-zinc-200 py-3 text-sm">
+              <div className="grid grid-cols-3 gap-3 border-[var(--mn-line)] py-3 text-sm">
                 <Fact label="Par mois actif" value={formatMoney(stats.perMonth)} />
                 <Fact label="Panier moyen" value={formatMoney(stats.average)} />
                 <Fact label={`Pic : ${monthName(`${year}-${String(stats.maxMonth + 1).padStart(2, "0")}`)}`} value={formatMoney(stats.max)} />
@@ -604,8 +603,8 @@ export function CategoryExplorer({ expense, charge, year }: { expense: CategoryY
                   {selected.months.map((v, i) => (
                     <div key={i} className="relative flex h-full flex-1 items-end" onPointerEnter={() => setHover(i)}>
                       <div
-                        className="mn-bar w-full"
-                        style={{ height: `${(v / (stats.max || 1)) * 100}%`, background: hover === i ? "var(--mn-ink)" : "var(--mn-accent)", animationDelay: `${i * 30}ms` } as CSSProperties}
+                        className="mn-bar mx-auto w-full max-w-6 rounded-t"
+                        style={{ height: `${(v / (stats.max || 1)) * 100}%`, background: hover === i ? "var(--mn-text)" : kind === "expense" ? "var(--k-expense)" : "var(--k-charge)", animationDelay: `${i * 30}ms` } as CSSProperties}
                       />
                       {hover === i && (
                         <LinesCard
@@ -618,9 +617,9 @@ export function CategoryExplorer({ expense, charge, year }: { expense: CategoryY
                     </div>
                   ))}
                 </div>
-                <div className="mt-1 flex gap-1.5 text-center text-[11px] font-bold uppercase text-zinc-500">
+                <div className="mt-1 flex text-center text-[0.625rem] sm:text-[0.6875rem] text-[var(--mn-muted)]">
                   {selected.months.map((_, i) => (
-                    <span key={i} className="flex-1">
+                    <span key={i} className="min-w-0 flex-1">
                       {short(`${year}-${String(i + 1).padStart(2, "0")}`)}
                     </span>
                   ))}
@@ -639,8 +638,8 @@ export function CategoryExplorer({ expense, charge, year }: { expense: CategoryY
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-xs font-bold uppercase tracking-wider text-zinc-500">{label}</div>
-      <div className="mn-punch text-xl">{value}</div>
+      <div className="mn-label">{label}</div>
+      <div className="mn-display text-xl">{value}</div>
     </div>
   );
 }
@@ -662,7 +661,7 @@ export function SpendingCalendar({ year, days, today }: { year: number; days: Re
   // Four levels from the spending quartiles.
   const q = [0.25, 0.5, 0.75].map((f) => amounts[Math.floor(f * (amounts.length - 1))] ?? 0);
   const level = (amount: number) => (amount <= 0 ? 0 : amount <= q[0] ? 1 : amount <= q[1] ? 2 : amount <= q[2] ? 3 : 4);
-  const COLORS = ["rgba(255,255,255,0.06)", "color-mix(in srgb, var(--mn-accent) 30%, #262838)", "color-mix(in srgb, var(--mn-accent) 55%, #262838)", "color-mix(in srgb, var(--mn-accent) 80%, #262838)", "var(--mn-accent)"];
+  const COLORS = ["var(--mn-panel-2)", "color-mix(in srgb, var(--k-expense) 30%, var(--mn-panel-2))", "color-mix(in srgb, var(--k-expense) 55%, var(--mn-panel-2))", "color-mix(in srgb, var(--k-expense) 78%, var(--mn-panel-2))", "var(--k-expense)"];
   const CELL = 15;
   const GAP = 3;
   const weeks = Math.ceil((offset + total) / 7);
@@ -673,12 +672,12 @@ export function SpendingCalendar({ year, days, today }: { year: number; days: Re
   const biggest = Object.entries(days).sort((a, b) => b[1].amount - a[1].amount)[0];
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <div className="relative overflow-x-auto pb-2" onPointerLeave={() => setHover(null)}>
         {/* Scales to the panel width; the hover card is placed in % of the drawing. */}
         <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="w-full min-w-[640px]" role="img" aria-label={`Dépenses plaisir par jour en ${year}`}>
           {["L", "", "M", "", "V", "", "D"].map((d, i) => (
-            <text key={i} x={0} y={22 + i * (CELL + GAP) + CELL - 3} fontSize="11" fill="#7b7c86">
+            <text key={i} x={0} y={22 + i * (CELL + GAP) + CELL - 3} fontSize="11" fill="var(--mn-muted)">
               {d}
             </text>
           ))}
@@ -686,7 +685,7 @@ export function SpendingCalendar({ year, days, today }: { year: number; days: Re
             const index = dates.findIndex((d) => d.slice(5, 7) === String(m + 1).padStart(2, "0"));
             const week = Math.floor((offset + index) / 7);
             return (
-              <text key={m} x={40 + week * (CELL + GAP)} y={12} fontSize="11" fontWeight="700" fill="#9a9cab">
+              <text key={m} x={40 + week * (CELL + GAP)} y={12} fontSize="11" fontWeight="500" fill="var(--mn-muted)">
                 {short(`${year}-${String(m + 1).padStart(2, "0")}`)}
               </text>
             );
@@ -703,8 +702,9 @@ export function SpendingCalendar({ year, days, today }: { year: number; days: Re
                 y={22 + weekday * (CELL + GAP)}
                 width={CELL}
                 height={CELL}
+                rx={3}
                 fill={future ? "transparent" : COLORS[level(day?.amount ?? 0)]}
-                stroke={card?.date === date ? "#fff" : future ? "rgba(255,255,255,0.06)" : "none"}
+                stroke={card?.date === date ? "#fff" : future ? "var(--mn-hover)" : "none"}
                 strokeWidth={2}
                 className={day ? "cursor-pointer" : ""}
                 onPointerEnter={() => setHover({ date, x: 40 + week * (CELL + GAP), y: 22 + weekday * (CELL + GAP) })}
@@ -729,11 +729,11 @@ export function SpendingCalendar({ year, days, today }: { year: number; days: Re
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--mn-muted)]">
         <span>
-          <b className="text-white">{elapsed - spentDays}</b> jours sans dépense plaisir sur {elapsed}
+          <b className="text-[var(--mn-text)]">{elapsed - spentDays}</b> jours sans dépense plaisir sur {elapsed}
           {biggest && (
             <>
               {" "}
-              · plus grosse journée : <b className="text-white">{formatMoney(biggest[1].amount)}</b> le {localDate(biggest[0]).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}
+              · plus grosse journée : <b className="text-[var(--mn-text)]">{formatMoney(biggest[1].amount)}</b> le {localDate(biggest[0]).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}
             </>
           )}
         </span>
@@ -764,7 +764,7 @@ function WhereItGoes({ top }: { top: CategoryYear["top"] }) {
   return (
     <div>
       <div className="mb-2 flex items-center justify-between gap-3">
-        <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+        <p className="mn-label">
           Où ça part · {top.length} libellé{top.length > 1 ? "s" : ""}
         </p>
         {top.length > FIRST_LABELS * 2 && (
@@ -773,11 +773,11 @@ function WhereItGoes({ top }: { top: CategoryYear["top"] }) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Chercher…"
             aria-label="Chercher un libellé"
-            className="w-36 !border-2 !py-1 !text-xs uppercase"
+            className="w-36 !min-h-8 !py-1 !text-xs"
           />
         )}
       </div>
-      <ul className="grid gap-1" onPointerLeave={() => setHover(null)}>
+      <ul className="grid grid-cols-1 gap-1" onPointerLeave={() => setHover(null)}>
         {shown.map((t) => (
           <li
             key={t.label}
@@ -785,29 +785,29 @@ function WhereItGoes({ top }: { top: CategoryYear["top"] }) {
             onPointerEnter={() => setHover(t.label)}
             onFocus={() => setHover(t.label)}
             onBlur={() => setHover(null)}
-            className={`relative -mx-2 grid gap-1 px-2 py-1 outline-none transition ${hover === t.label ? "bg-zinc-100" : ""}`}
+            className={`relative -mx-2 grid gap-1 px-2 py-1 outline-none transition ${hover === t.label ? "bg-[var(--mn-hover)]" : ""}`}
           >
-            <span className="flex justify-between gap-3 text-sm font-bold">
+            <span className="flex justify-between gap-3 text-sm font-semibold">
               <span className="truncate">{t.label}</span>
               <span className="shrink-0">
-                {formatMoney(t.total)} <span className="font-semibold text-zinc-500">· {t.count}×</span>
+                {formatMoney(t.total)} <span className="font-semibold text-[var(--mn-muted)]">· {t.count}×</span>
               </span>
             </span>
-            <span className="h-1.5 bg-zinc-200">
-              <span className="block h-full transition-colors" style={{ width: `${(t.total / max) * 100}%`, background: hover === t.label ? "var(--mn-accent)" : "var(--mn-ink)" }} />
+            <span className="h-1.5 bg-[var(--mn-line)]">
+              <span className="block h-full transition-colors" style={{ width: `${(t.total / max) * 100}%`, background: hover === t.label ? "var(--mn-accent)" : "var(--mn-faint)" }} />
             </span>
             {hover === t.label && (
               <LinesCard title={`${t.label} · ${t.count} passage${t.count > 1 ? "s" : ""}`} total={t.total} lines={t.lines} max={30} showLabel={false} className="bottom-full left-0 right-0 mb-1" />
             )}
           </li>
         ))}
-        {words && matching.length === 0 && <li className="py-2 text-sm text-zinc-500">Aucun libellé ne correspond.</li>}
+        {words && matching.length === 0 && <li className="py-2 text-sm text-[var(--mn-muted)]">Aucun libellé ne correspond.</li>}
       </ul>
       {!words && rest.length > 0 && (
         <button
           type="button"
           onClick={() => setAll(!all)}
-          className="mt-2 flex w-full items-center justify-between gap-3 border-2 border-dashed border-zinc-300 px-3 py-2 text-sm font-bold text-zinc-600 transition hover:border-[var(--mn-ink)] hover:text-[var(--mn-ink)]"
+          className="mt-2 flex w-full items-center justify-between gap-3 border border-dashed border-[var(--mn-line-strong)] px-3 py-2 text-sm font-semibold text-[var(--mn-muted)] transition rounded-xl hover:border-[var(--mn-accent)] hover:text-[var(--mn-text)]"
         >
           <span>{all ? "▲ Réduire" : `▼ ${rest.length} autre${rest.length > 1 ? "s" : ""} libellé${rest.length > 1 ? "s" : ""}`}</span>
           {!all && <span>{formatMoney(rest.reduce((n, t) => n + t.total, 0))}</span>}
@@ -826,7 +826,7 @@ function Spark({ values, color }: { values: (number | null)[]; color: string }) 
   const points = known.map(([i, v]) => `${((i / 11) * 70).toFixed(1)},${(22 - ((v - min) / (max - min || 1)) * 18).toFixed(1)}`).join(" ");
   return (
     <svg viewBox="0 0 70 26" className="h-7 w-20 shrink-0" aria-hidden>
-      <polyline points={points} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points={points} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

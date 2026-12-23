@@ -6,20 +6,13 @@ import { isTyping, playSound } from "@/components/console/sound";
 import { accountOf, CUSTOMIZABLE_KINDS, formatMoney, formatSigned, getCategory, lineCategoryLabel, monthName, monthShortName, signedAmount, type AccountNames, type Categories, type Entry, type Kind } from "../money";
 import { deleteLines, editLines } from "../server/actions";
 import { EntryDialog } from "./EntryDialog";
+import { Icon } from "./icons";
 import { buttonClass } from "./kit";
 import { useBusy } from "./motion";
 import { allCategoryOptions, KIND_COLORS, Picker } from "./Picker";
 
 const PAGE = 200;
 
-const AMOUNT: Record<Kind, string> = {
-  expense: "text-[var(--mn-accent)]",
-  charge: "text-[var(--mn-muted)]",
-  income: "text-white",
-  savings: "text-[var(--mn-yellow)]",
-  debt: "text-[var(--mn-red)]",
-  transfer: "text-[#7cc4ff]",
-};
 
 const shortDate = (date: string) => `${Number(date.slice(8))} ${monthShortName(date.slice(0, 7)).replace(".", "")} ${date.slice(2, 4)}`;
 
@@ -132,15 +125,13 @@ export function LinesBrowser({ entries, categories, names }: { entries: Entry[];
   });
 
   return (
-    <div ref={root} className="grid gap-6 pb-28">
+    <div ref={root} className="grid grid-cols-1 gap-6 pb-28">
       {/* z-20: the pickers' lists open over the lines below. */}
       <div className="relative z-20 flex flex-wrap items-center gap-3">
         <label className="relative min-w-56 flex-[2]">
           <span className="sr-only">Chercher</span>
-          <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--mn-ink)]">
-            ⌕
-          </span>
-          <input value={query} onChange={(e) => (setQuery(e.target.value), resetPage())} placeholder="Chercher : uber, loyer, julien…" className="w-full !py-2 !pl-8 text-sm uppercase" />
+          <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--mn-faint)]" />
+          <input value={query} onChange={(e) => (setQuery(e.target.value), resetPage())} placeholder="Chercher : uber, loyer, julien…" className="w-full !pl-9" />
         </label>
         <Picker
           ariaLabel="Catégorie"
@@ -187,27 +178,27 @@ export function LinesBrowser({ entries, categories, names }: { entries: Entry[];
       </div>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-[var(--mn-muted)]">
-        <button type="button" onClick={selectAll} className="flex items-center gap-2 font-bold uppercase tracking-wider hover:text-white" disabled={!shown.length}>
+        <button type="button" onClick={selectAll} className="flex items-center gap-2 font-medium hover:text-[var(--mn-text)]" disabled={!shown.length}>
           <Check on={allShown} partial={!allShown && shown.some((e) => selected.has(e.id))} />
           {allShown ? "Tout désélectionner" : "Tout sélectionner"}
         </button>
         <span>
-          <b className="mn-punch text-lg text-white">{shown.length}</b> ligne{shown.length > 1 ? "s" : ""}
+          <b className="mn-display">{shown.length}</b> ligne{shown.length > 1 ? "s" : ""}
           {view === "labels" && (
             <>
               {" "}
-              · <b className="mn-punch text-lg text-white">{groups.length}</b> libellé{groups.length > 1 ? "s" : ""}
+              · <b className="mn-display">{groups.length}</b> libellé{groups.length > 1 ? "s" : ""}
             </>
           )}
         </span>
         <span>
-          net <b className="mn-punch text-lg text-white">{formatSigned(sum(shown))}</b>
+          net <b className="mn-display">{formatSigned(sum(shown))}</b>
         </span>
         {filtered && (
           <button
             type="button"
             onClick={() => (setQuery(""), setCategory(""), setPeriod(""), setAccount(""), resetPage())}
-            className="ml-auto font-bold uppercase tracking-wider underline decoration-[var(--mn-accent)] decoration-2 underline-offset-4 hover:text-white"
+            className="ml-auto font-medium mn-link"
           >
             Effacer les filtres
           </button>
@@ -218,19 +209,19 @@ export function LinesBrowser({ entries, categories, names }: { entries: Entry[];
         <p className="py-10 text-center text-[var(--mn-muted)]">Aucune ligne ne correspond.</p>
       ) : view === "lines" ? (
         <>
-          <ul className="divide-y divide-white/5 border-y-2 border-white/10">
+          <ul className="mn-card divide-y divide-[var(--mn-line)] overflow-hidden">
             {shown.slice(0, limit).map((entry, index) => {
               const cat = getCategory(entry.kind, entry.category, categories);
               const on = selected.has(entry.id);
               return (
                 <li
                   key={entry.id}
-                  className={`group grid grid-cols-[auto_1.75rem_minmax(0,1fr)_auto] items-center gap-3 border-l-4 px-3 py-2 transition-colors sm:grid-cols-[auto_5rem_1.75rem_minmax(0,1fr)_12rem_auto] ${on ? "border-[var(--mn-accent)] bg-[color-mix(in_srgb,var(--mn-accent)_14%,transparent)]" : "border-transparent hover:bg-white/5"}`}
+                  className={`group grid grid-cols-[auto_1.75rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 transition-colors sm:grid-cols-[auto_5rem_1.75rem_minmax(0,1fr)_12rem_auto] ${on ? "bg-[var(--mn-accent-soft)]" : "hover:bg-[var(--mn-hover)]"}`}
                 >
                   <button type="button" onClick={(e) => clickRow(index, e.shiftKey)} aria-label={`${on ? "Désélectionner" : "Sélectionner"} ${entry.label}`} className="p-1">
                     <Check on={on} />
                   </button>
-                  <span className="hidden text-sm font-bold text-[var(--mn-muted)] sm:block">{shortDate(entry.date)}</span>
+                  <span className="hidden text-sm font-semibold text-[var(--mn-muted)] sm:block">{shortDate(entry.date)}</span>
                   <span className="text-center text-lg" aria-hidden>
                     {cat.emoji}
                   </span>
@@ -242,7 +233,7 @@ export function LinesBrowser({ entries, categories, names }: { entries: Entry[];
                     entry={entry}
                     trigger={
                       <span className="block min-w-0">
-                        <span className="block truncate font-bold decoration-[var(--mn-accent)] decoration-2 underline-offset-4 group-hover:underline">
+                        <span className="block truncate font-semibold decoration-[var(--mn-accent)] decoration-2 underline-offset-4 group-hover:underline">
                           {entry.label}
                           {entry.regret && <span className="ml-2 text-xs text-[var(--mn-red)]">REGRET</span>}
                         </span>
@@ -254,37 +245,37 @@ export function LinesBrowser({ entries, categories, names }: { entries: Entry[];
                     }
                   />
                   <span className="hidden items-center gap-2 truncate text-sm text-[var(--mn-muted)] sm:flex">
-                    <span className="h-2.5 w-2.5 shrink-0 rotate-45" style={{ background: KIND_COLORS[entry.kind] }} aria-hidden />
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: KIND_COLORS[entry.kind] }} aria-hidden />
                     <span className="truncate">{lineCategoryLabel(entry, categories, names)}</span>
                   </span>
-                  <span className={`mn-punch min-w-24 text-right text-xl ${AMOUNT[entry.kind]}`}>{entry.kind === "transfer" ? formatMoney(entry.amount) : formatSigned(signedAmount(entry))}</span>
+                  <span className={`mn-display min-w-24 text-right ${signedAmount(entry) > 0 ? "!text-[var(--mn-good)]" : ""}`}>{entry.kind === "transfer" ? formatMoney(entry.amount) : formatSigned(signedAmount(entry))}</span>
                 </li>
               );
             })}
           </ul>
           {shown.length > limit && (
             <div className="text-center">
-              <button type="button" onClick={() => setLimit(limit + PAGE)} className="mn-punch mn-ghost text-2xl">
+              <button type="button" onClick={() => setLimit(limit + PAGE)} className="mn-btn mn-btn--dark">
                 Afficher {Math.min(PAGE, shown.length - limit)} de plus ({shown.length - limit} restantes)
               </button>
             </div>
           )}
         </>
       ) : (
-        <ul className="divide-y divide-white/5 border-y-2 border-white/10">
+        <ul className="mn-card divide-y divide-[var(--mn-line)] overflow-hidden">
           {groups.map((g) => {
             const count = g.ids.filter((id) => selected.has(id)).length;
             const on = count === g.ids.length;
             return (
               <li
                 key={g.label}
-                className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-l-4 px-3 py-2.5 transition-colors ${count ? "border-[var(--mn-accent)] bg-[color-mix(in_srgb,var(--mn-accent)_14%,transparent)]" : "border-transparent hover:bg-white/5"}`}
+                className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 transition-colors ${count ? "bg-[var(--mn-accent-soft)]" : "hover:bg-[var(--mn-hover)]"}`}
               >
                 <button type="button" onClick={() => toggle(g.ids, !on)} aria-label={`${on ? "Désélectionner" : "Sélectionner"} les lignes ${g.label}`} className="p-1">
                   <Check on={on} partial={count > 0 && !on} />
                 </button>
                 <button type="button" onClick={() => toggle(g.ids, !on)} className="min-w-0 text-left">
-                  <span className="block truncate font-bold">
+                  <span className="block truncate font-semibold">
                     <span className="mr-2" aria-hidden>
                       {g.emojis.join("")}
                     </span>
@@ -294,7 +285,7 @@ export function LinesBrowser({ entries, categories, names }: { entries: Entry[];
                     {g.ids.length} ligne{g.ids.length > 1 ? "s" : ""} · dernière le {shortDate(g.last)}
                   </span>
                 </button>
-                <span className="mn-punch text-right text-xl">{formatSigned(g.total)}</span>
+                <span className="mn-display text-right text-xl">{formatSigned(g.total)}</span>
               </li>
             );
           })}
@@ -310,14 +301,13 @@ export function LinesBrowser({ entries, categories, names }: { entries: Entry[];
 
 function Segmented<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: [T, string][] }) {
   return (
-    <div className="flex border-2 border-[var(--mn-ink)] bg-white" role="group" aria-label={label}>
+    <div className="mn-seg" role="group" aria-label={label}>
       {options.map(([key, text]) => (
         <button
           key={key}
           type="button"
           onClick={() => onChange(key)}
           aria-pressed={value === key}
-          className={`mn-punch px-3 pb-1.5 pt-2.5 text-sm transition ${value === key ? "bg-[var(--mn-ink)] text-[var(--mn-accent)]" : "text-[var(--mn-ink)] hover:bg-zinc-100"}`}
         >
           {text}
         </button>
@@ -330,7 +320,7 @@ function Check({ on, partial = false }: { on: boolean; partial?: boolean }) {
   return (
     <span
       aria-hidden
-      className={`flex h-5 w-5 items-center justify-center border-2 text-xs font-black transition ${on || partial ? "-rotate-6 border-[var(--mn-ink)] bg-[var(--mn-accent)] text-[var(--mn-ink)] shadow-[2px_2px_0_var(--mn-ink)]" : "border-white/40"}`}
+      className={`flex h-5 w-5 items-center justify-center rounded-md border text-xs font-semibold transition ${on || partial ? "border-[var(--mn-blue)] bg-[var(--mn-blue)] text-[var(--on-solid)]" : "border-[var(--mn-line-strong)]"}`}
     >
       {on ? "✓" : partial ? "–" : ""}
     </span>
@@ -367,17 +357,16 @@ function BulkBar({ selection, categories, total, onClear }: { selection: Entry[]
   const plural = (n: number) => (n > 1 ? "s" : "");
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-4">
+    <div className="fixed inset-x-0 bottom-16 z-40 flex justify-center px-4 pb-4 lg:bottom-0 lg:pl-24">
       <div
-        className={`mn-drop flex w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-3 border-[3px] border-[var(--mn-ink)] bg-white px-4 py-3 text-[var(--mn-ink)] shadow-[6px_6px_0_var(--mn-ink)] ${pending ? "mn-pending" : ""}`}
-        style={{ "--mn-tilt": "-0.4deg" } as React.CSSProperties}
+        className={`mn-drop flex w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-3 mn-popover px-4 py-3 text-[var(--mn-text)]  ${pending ? "mn-pending" : ""}`}
         aria-busy={pending}
       >
         <span className="mr-auto leading-tight">
-          <span className="mn-punch block text-xl">
+          <span className="mn-display block text-xl">
             {selection.length} ligne{plural(selection.length)} · {formatSigned(total)}
           </span>
-          <span className={`block text-xs font-semibold ${message?.error ? "text-[var(--mn-red)]" : "text-zinc-500"}`}>
+          <span className={`block text-xs font-semibold ${message?.error ? "text-[var(--mn-red)]" : "text-[var(--mn-muted)]"}`}>
             {message?.text ?? (labels.length === 1 ? labels[0] : `${labels.length} libellés différents`)}
           </span>
         </span>
@@ -394,13 +383,13 @@ function BulkBar({ selection, categories, total, onClear }: { selection: Entry[]
             <button type="submit" disabled={pending || !name.trim()} className={buttonClass("accent", "sm")}>
               <span>Renommer</span>
             </button>
-            <button type="button" onClick={() => setMode("none")} className="text-sm font-bold underline">
+            <button type="button" onClick={() => setMode("none")} className="text-sm font-semibold underline">
               Annuler
             </button>
           </form>
         ) : mode === "delete" ? (
           <span className="flex items-center gap-3">
-            <span className="text-sm font-bold">Supprimer {selection.length} ligne{plural(selection.length)} ?</span>
+            <span className="text-sm font-semibold">Supprimer {selection.length} ligne{plural(selection.length)} ?</span>
             <button
               type="button"
               disabled={pending}
@@ -411,11 +400,11 @@ function BulkBar({ selection, categories, total, onClear }: { selection: Entry[]
                   onClear();
                 })
               }
-              className="mn-punch border-2 border-[var(--mn-ink)] bg-[var(--mn-red)] px-3 pb-1 pt-2 text-sm text-white shadow-[3px_3px_0_var(--mn-ink)]"
+              className="mn-btn mn-btn--sm !bg-[#c4342b] !text-white"
             >
               Oui, supprimer
             </button>
-            <button type="button" onClick={() => setMode("none")} className="text-sm font-bold underline">
+            <button type="button" onClick={() => setMode("none")} className="text-sm font-semibold underline">
               Non
             </button>
           </span>
@@ -441,23 +430,23 @@ function BulkBar({ selection, categories, total, onClear }: { selection: Entry[]
               <button
                 type="button"
                 onClick={() => run(() => editLines(ids, { regret: !allRegret }, false), (n) => `${n} ligne${plural(n)} ${allRegret ? "assumée" : "regrettée"}${plural(n)}.`)}
-                className="mn-punch border-2 border-[var(--mn-ink)] px-3 pb-1 pt-2 text-sm hover:shadow-[3px_3px_0_var(--mn-ink)]"
+                className="mn-btn mn-btn--sm mn-btn--dark"
               >
                 😬 {allRegret ? "J'assume" : "Regret"}
               </button>
             )}
-            <button type="button" onClick={() => setMode("delete")} className="mn-punch border-2 border-[var(--mn-red)] px-3 pb-1 pt-2 text-sm text-[var(--mn-red)] hover:bg-[var(--mn-red)] hover:text-white">
+            <button type="button" onClick={() => setMode("delete")} className="mn-btn mn-btn--sm mn-btn--dark !text-[var(--mn-red)]">
               Supprimer
             </button>
           </span>
         )}
 
-        <span className="flex items-center gap-4 border-l-2 border-dashed border-zinc-200 pl-4">
-          <label className="flex cursor-pointer items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-500" title="Le nom et la catégorie seront repris aux prochains imports bancaires">
-            <input type="checkbox" checked={learn} onChange={(e) => setLearn(e.target.checked)} className="h-4 w-4 accent-[var(--mn-accent)]" />
+        <span className="flex items-center gap-4 border-l-2 border-dashed border-[var(--mn-line-strong)] pl-4">
+          <label className="flex cursor-pointer items-center gap-2 mn-label" title="Le nom et la catégorie seront repris aux prochains imports bancaires">
+            <input type="checkbox" checked={learn} onChange={(e) => setLearn(e.target.checked)} className="h-4 w-4" />
             Retenir pour l&apos;import
           </label>
-          <button type="button" onClick={onClear} className="text-sm font-bold text-zinc-500 hover:text-[var(--mn-ink)]" title="Échap">
+          <button type="button" onClick={onClear} className="text-sm font-semibold text-[var(--mn-muted)] hover:text-[var(--mn-text)]" title="Échap">
             ✕ Désélectionner
           </button>
         </span>

@@ -126,6 +126,8 @@ Montants en **centimes** (entiers).
 | PATCH | `/entries/:id` | Modifie une ligne : seuls les champs envoyés changent, puis la ligne est revalidée |
 | DELETE | `/entries/:id` | Supprime une ligne |
 | GET | `/months/:month` | Bilan du mois : encaissé, charges, cramé, livret (net et solde), reste, budget, par catégorie |
+| GET, POST | `/valuations` | Valeurs pointées d'un livret suivi à la main (ex. le bot) : `{ livret, date, value }`. Une par jour |
+| DELETE | `/valuations/:id` | Supprime une valeur pointée |
 | GET | `/export.csv` | Toutes les lignes en CSV |
 | GET | `/backup.json` | Sauvegarde complète. L'en-tête `ETag` donne sa version |
 | PUT | `/backup.json` | Remplace toute la base. `If-Match: <ETag lu>` obligatoire (428 sans, 412 si la base a changé depuis). L'ancienne base est gardée dans `data/monnaie/ledger.before-restore-*.json` |
@@ -195,15 +197,16 @@ Suivi de l'argent : ce que je gagne, mes charges (loyer, énergie, assurances…
 | `server/store.ts` | Stockage dans `data/monnaie/ledger.json`, validation des entrées |
 | `server/actions.ts` | Server Actions des formulaires |
 | `import/` | Lecture des exports bancaires et suggestions de catégorie |
-| `ui/` | Écrans : mois, année, lignes, objectifs, réglages (import compris) ; DA dans `ui/monnaie.css` |
+| `ui/` | Écrans : mois, année, lignes, objectifs, réglages (import compris) ; DA « Blocs » décrite dans `docs/monnaie-da-blocs.md` |
 
+- **Page du mois** (`ui/blocs/`) : des tuiles aussi larges que ce qu'elles pèsent ; la tuile choisie filtre la courbe, les postes, le calendrier, les lignes et les 12 mois. Le point de fin de mois se glisse pour tester un rythme de dépense. ⌘K cherche un mois, une page ou une ligne des 15 derniers mois. Thème clair ou sombre gardé dans un cookie.
 - **Pages** : `/apps/monnaie` (le mois, ◀ ▶ sans changer l'URL), `/annee`, `/epargne`, `/lignes`, `/objectifs`, `/reglages` avec ses onglets `/reglages/import`, `/categories`, `/recurrents`, `/pointages`, `/donnees`.
 - **Épargne** (`/epargne`) : les livrets et comptes pro d'un mois (◀ ▶), leur niveau jour par jour, les mouvements (virements, intérêts, compte pro) et l'année autour.
 - **Lignes** : toutes les lignes, filtrées (texte, catégorie, période), triées, en liste ou groupées par libellé. Sélection (clic, Maj+clic, ⌘A) puis actions groupées : renommer, reclasser, regret, supprimer. « Retenir pour l'import » met aussi à jour les règles d'import.
 - **Import bancaire** (`import/`, Réglages > Import) : `banks.ts` reconnaît l'export (Caisse d'Épargne compte ou livret, Revolut perso ou Pro, Crédit Mutuel) et le compte visé. `plan.ts` classe chaque opération : déjà là (même `importId`, stable d'un export à l'autre), rattachée (l'autre côté d'un virement déjà noté depuis un autre compte) ou nouvelle, avec une suggestion de `suggest.ts` (règles, puis l'historique du même libellé bancaire, puis la banque ou le nom du commerçant). La page de récap montre les totaux, le contrôle du solde (contre le solde du relevé, ou les pointages pour le compte principal) et toutes les lignes à modifier ; corriger une ligne crée une règle.
 - **Comptes** (Réglages > Comptes) : le compte courant principal (solde d'après les pointages), d'autres comptes courants (Revolut, Crédit Mutuel…, solde = somme de leurs lignes) dont les comptes pro, hors des stats perso. Chaque ligne a son compte ; un « virement interne » entre deux comptes n'est ni une dépense ni un revenu. La page Année montre le niveau de chaque compte à la fin de chaque mois.
 - **Épargne** : un compte par livret (Réglages > Comptes), avec son solde. Les virements du compte courant sont des lignes « Épargne » rattachées à un livret ; importer le relevé d'un livret (Import, choisir le livret) rattache ses virements aux lignes déjà là et ajoute ses intérêts. Revolut et Crédit Mutuel sont traités comme des dépenses ou des revenus (catégories du même nom).
-- **Analyses** (`insights.ts`) : ce qui revient chaque mois (même libellé, 3 mois sur 6, montant stable), prévision du solde au 31, moyenne de chaque catégorie sur les 3 mois précédents.
+- **Analyses** (`insights.ts`) : ce qui revient chaque mois (même libellé, 3 mois sur 6, montant stable), les catégories et les jours de l'année.
 - **Pointages du solde** : le solde réel saisi à une date ; le solde de chaque mois en découle, et chaque pointage est comparé au précédent pour repérer une opération manquante.
 - **Catégories perso** et **budgets par catégorie** dans les Réglages ; une ligne peut reclasser toutes celles du même libellé (et créer une règle d'import).
 - **Raccourci** : X ouvre l'ajout d'une ligne.

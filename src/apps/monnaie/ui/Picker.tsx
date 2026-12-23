@@ -15,12 +15,12 @@ export type PickerOption = {
 
 /** Colors of the line types, the same as the stickers of the journal. */
 export const KIND_COLORS: Record<Kind, string> = {
-  expense: "var(--mn-accent)",
-  charge: "var(--mn-muted)",
-  income: "#ffffff",
-  savings: "var(--mn-yellow)",
-  debt: "var(--mn-red)",
-  transfer: "#7cc4ff",
+  expense: "var(--k-expense)",
+  charge: "var(--k-charge)",
+  income: "var(--k-income)",
+  savings: "var(--k-savings)",
+  debt: "var(--k-debt)",
+  transfer: "var(--k-transfer)",
 };
 
 export const kindOptions = (kinds: readonly Kind[]): PickerOption[] => kinds.map((k) => ({ value: k, label: KIND_LABELS[k], color: KIND_COLORS[k] }));
@@ -35,12 +35,12 @@ export const allCategoryOptions = (categories: Categories): PickerOption[] =>
 function Mark({ option }: { option: PickerOption }) {
   if (option.emoji) return <span className="w-6 shrink-0 text-center text-base leading-none">{option.emoji}</span>;
   if (option.color)
-    return <span className="h-3.5 w-3.5 shrink-0 rotate-45 border-2 border-[var(--mn-ink)]" style={{ background: option.color }} aria-hidden />;
+    return <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: option.color }} aria-hidden />;
   return null;
 }
 
 /**
- * Select in the app's style: an ink-outlined button, a tilted paper list. Keyboard: ↑ ↓ to move, Enter to pick,
+ * Select in the app's style: a field and a floating list. Keyboard: ↑ ↓ to move, Enter to pick,
  * Escape to close, a letter to jump. With `name`, a hidden input carries the value in a form.
  */
 export function Picker({
@@ -142,13 +142,13 @@ export function Picker({
         aria-expanded={open}
         aria-controls={id}
         aria-label={`${ariaLabel} : ${selected?.label ?? placeholder}`}
-        className={`flex w-full items-center gap-2 border-2 border-[var(--mn-ink)] bg-white font-bold text-[var(--mn-ink)] transition ${pad} ${
-          open ? "translate-x-[-1px] translate-y-[-1px] shadow-[3px_3px_0_var(--mn-accent),3px_3px_0_2px_var(--mn-ink)]" : "hover:shadow-[3px_3px_0_var(--mn-ink)]"
+        className={`flex w-full items-center gap-2 min-h-10 rounded-xl border border-[var(--mn-line-strong)] bg-[var(--mn-bg)] font-medium text-[var(--mn-text)] transition ${pad} ${
+          open ? "!border-[var(--mn-accent)]" : "hover:border-[var(--mn-accent)]"
         } disabled:cursor-not-allowed disabled:opacity-50`}
       >
         {selected && <Mark option={selected} />}
-        <span className={`min-w-0 flex-1 truncate text-left ${selected ? "" : "text-zinc-400"}`}>{selected?.label ?? placeholder}</span>
-        <span className={`text-xs transition-transform ${open ? "rotate-180" : ""}`} aria-hidden>
+        <span className={`min-w-0 flex-1 truncate text-left ${selected ? "" : "text-[var(--mn-muted)]"}`}>{selected?.label ?? placeholder}</span>
+        <span className={`text-[0.625rem] text-[var(--mn-faint)] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden>
           ▼
         </span>
       </button>
@@ -160,17 +160,16 @@ export function Picker({
           tabIndex={-1}
           aria-label={ariaLabel}
           aria-activedescendant={`${id}-${active}`}
-          className={`mn-drop absolute left-0 z-40 ${up ? "bottom-full mb-2" : "mt-2"} max-h-72 min-w-full overflow-auto border-[3px] border-[var(--mn-ink)] bg-white py-1 text-[var(--mn-ink)] shadow-[5px_6px_0_var(--mn-ink)] outline-none`}
-          style={{ "--mn-tilt": "-0.6deg" } as React.CSSProperties}
+          className={`mn-drop absolute left-0 z-40 ${up ? "bottom-full mb-2" : "mt-2"} max-h-72 min-w-full overflow-auto mn-popover py-1 text-[var(--mn-text)]  outline-none`}
         >
           {options.map((option, index) => [
             option.group && option.group !== options[index - 1]?.group && (
               <li
                 key={`group-${option.group}`}
                 role="presentation"
-                className="mn-punch flex items-center gap-2 border-t-2 border-dashed border-zinc-200 px-3 pb-1 pt-2.5 text-xs tracking-wider text-zinc-500 first:border-t-0"
+                className="mn-display flex items-center gap-2 border-[var(--mn-line)] px-3 py-1.5.5 text-xs tracking-wider text-[var(--mn-muted)] first:border-t-0"
               >
-                {option.color && <span className="h-2.5 w-2.5 rotate-45 border-2 border-[var(--mn-ink)]" style={{ background: option.color }} aria-hidden />}
+                {option.color && <span className="h-2.5 w-2.5 rounded-full" style={{ background: option.color }} aria-hidden />}
                 {option.group}
               </li>
             ),
@@ -182,7 +181,7 @@ export function Picker({
               onPointerEnter={() => setActive(index)}
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => pick(index)}
-              className={`flex cursor-pointer items-center gap-2.5 whitespace-nowrap px-3 py-2 text-sm font-bold ${index === active ? "bg-[var(--mn-accent)]" : ""}`}
+              className={`flex cursor-pointer items-center gap-2.5 whitespace-nowrap px-3 py-2 text-sm font-semibold ${index === active ? "bg-[var(--mn-accent-soft)] text-[var(--mn-text)]" : ""}`}
             >
               <Mark option={option} />
               <span className="flex-1">{option.label}</span>

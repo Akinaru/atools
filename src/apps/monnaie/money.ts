@@ -83,7 +83,18 @@ export type Settings = {
 };
 
 /** A livret (Livret A, Livret Jeune…): its balance is the sum of its savings lines. */
-export type SavingsAccount = { id: string; name: string; emoji: string; /** Balance before its first line. */ start?: Cents };
+export type SavingsAccount = {
+  id: string;
+  name: string;
+  emoji: string;
+  /** Balance before its first line. */
+  start?: Cents;
+  /** An account I can't read (a trading bot run by someone else): its value comes from the valuations typed by hand. */
+  tracked?: boolean;
+};
+
+/** Value of a tracked livret at the end of a day, as reported to me. One per livret and per day. */
+export type Valuation = { id: string; livret: string; date: string; value: Cents; createdAt: string };
 
 /**
  * A current account besides the main one (Revolut, Crédit Mutuel…). Its balance is the sum of its lines (its
@@ -129,6 +140,7 @@ export type Ledger = {
   checkpoints: Checkpoint[];
   accounts: CurrentAccount[];
   savingsAccounts: SavingsAccount[];
+  valuations: Valuation[];
   /** Categories created by the user, next to the built-in ones. */
   customCategories: CustomCategory[];
   /** Monthly budget per plaisir category id (cents); absent = no budget. */
@@ -144,6 +156,7 @@ export const EMPTY_LEDGER: Ledger = {
   checkpoints: [],
   accounts: [],
   savingsAccounts: [],
+  valuations: [],
   customCategories: [],
   categoryBudgets: {},
   settings: { monthlyBudget: 0, savingsStart: 0 },
@@ -278,12 +291,44 @@ export const lineCategoryLabel = (entry: Pick<Entry, "kind" | "category" | "acco
   return parts.join(" · ");
 };
 
-/** Balance of each livret after `ledger.entries` (its start included); lines not attributed to a livret are under "". */
-export function savingsAccountBalances(ledger: Pick<Ledger, "entries" | "savingsAccounts">): Map<string, Cents> {
-  const balances = new Map<string, Cents>(ledger.savingsAccounts.map((a) => [a.id, a.start ?? 0]));
-  for (const e of ledger.entries) if (e.kind === "savings") balances.set(e.livret ?? "", (balances.get(e.livret ?? "") ?? 0) + savingsDelta(e));
-  return balances;
+type SavingsData = Pick<Ledger, "entries" | "savingsAccounts" | "valuations">;
+
+/** The valuations of a livret, oldest first. */
+export const valuationsOf = (ledger: Pick<Ledger, "valuations">, livret: string): Valuation[] =>
+  ledger.valuations.filter((v) => v.livret === livret).sort((a, b) => a.date.localeCompare(b.date));
+
+/**
+ * Balance of a livret at the end of `date` ("" = the savings lines without a livret): its last valuation on or before
+ * that day plus the lines since, or its start plus all its lines when it has none.
+ */
+export function livretBalanceAt(ledger: SavingsData, livret: string, date: string): Cents {
+  const anchor = valuationsOf(ledger, livret).findLast((v) => v.date <= date);
+  const from = anchor ? anchor.value : (ledger.savingsAccounts.find((a) => a.id === livret)?.start ?? 0);
+  return ledger.entries.reduce(
+    (n, e) => (e.kind === "savings" && (e.livret ?? "") === livret && e.date <= date && (!anchor || e.date > anchor.date) ? n + savingsDelta(e) : n),
+    from,
+  );
 }
+
+/** What each valuation changed: the value reported minus the balance known just before it. Oldest first. */
+export function valuationSteps(ledger: SavingsData, livret: string): { valuation: Valuation; change: Cents }[] {
+  return valuationsOf(ledger, livret).map((valuation) => {
+    const before = { ...ledger, valuations: ledger.valuations.filter((v) => v.id !== valuation.id) };
+    return { valuation, change: valuation.value - livretBalanceAt(before, livret, valuation.date) };
+  });
+}
+
+/** After every line and valuation. */
+const END_OF_TIME = "9999-12-31";
+
+/** Balance of each livret at the end of `date` (default: after everything); lines without a livret are under "". */
+export function savingsAccountBalances(ledger: SavingsData, date = END_OF_TIME): Map<string, Cents> {
+  return new Map(["", ...ledger.savingsAccounts.map((a) => a.id)].map((id) => [id, livretBalanceAt(ledger, id, date)]));
+}
+
+/** Everything in the livrets at the end of `date`, what they held before their first lines included. */
+export const savingsBalance = (ledger: SavingsData & Pick<Ledger, "settings">, date = END_OF_TIME): Cents =>
+  [...savingsAccountBalances(ledger, date).values()].reduce((n, b) => n + b, ledger.settings.savingsStart);
 
 /** The lines of the personal accounts only (a business account is left out of the stats). */
 export function personalLedger<T extends Pick<Ledger, "entries" | "accounts">>(ledger: T): T {
@@ -375,6 +420,10 @@ const longDay = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeri
 /** "2026-10-27" -> "mardi 27 octobre 2026". */
 export const formatDay = (date: string) => longDay.format(new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8))));
 
+const dayMonthFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
+/** "2026-10-27" -> "27 oct.". */
+export const dayMonth = (date: string) => dayMonthFormat.format(new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8))));
+
 const weekdayShort = new Intl.DateTimeFormat("fr-FR", { weekday: "short" });
 
 /** "2026-10-27" -> { day: "27", weekday: "mar." }. */
@@ -449,9 +498,8 @@ export function monthStats(ledger: Ledger, month: string): MonthStats {
   const debtFlow = entries.reduce((n, e) => (e.kind === "debt" ? n + signedAmount(e) : n), 0);
   const kept = income - charges - spent + debtFlow;
   const left = kept - saved;
-  const upToMonth = ledger.entries.filter((e) => monthOf(e.date) <= month);
-  const savingsBalance = savingsStartTotal(ledger) + upToMonth.reduce((n, e) => n + savingsDelta(e), 0);
-  const accountBalance = accountBalanceAt(ledger, `${month}-${String(daysInMonth(month)).padStart(2, "0")}`);
+  const lastDay = `${month}-${String(daysInMonth(month)).padStart(2, "0")}`;
+  const accountBalance = accountBalanceAt(ledger, lastDay);
 
   const perDay = Array.from({ length: daysInMonth(month) }, () => 0);
   for (const e of entries) if (e.kind === "expense") perDay[Number(e.date.slice(8)) - 1] += e.amount;
@@ -468,7 +516,7 @@ export function monthStats(ledger: Ledger, month: string): MonthStats {
     charges,
     saved,
     interest,
-    savingsBalance,
+    savingsBalance: savingsBalance(ledger, lastDay),
     accountBalance,
     debtFlow,
     kept,
@@ -481,31 +529,6 @@ export function monthStats(ledger: Ledger, month: string): MonthStats {
     cumulative,
     biggest: expenses.reduce<Entry | undefined>((best, e) => (!best || e.amount > best.amount ? e : best), undefined),
   };
-}
-
-/** Day-by-day running totals of a month (index 0 = day 1), for the comparison chart. */
-export type MonthDaily = { month: string; plaisir: Cents[]; charges: Cents[]; depenses: Cents[]; garde: Cents[] };
-
-export function monthDaily(ledger: Ledger, month: string): MonthDaily {
-  const days = daysInMonth(month);
-  const plaisir = Array.from({ length: days }, () => 0);
-  const charges = Array.from({ length: days }, () => 0);
-  const garde = Array.from({ length: days }, () => 0);
-  for (const e of personalLedger(ledger).entries) {
-    if (monthOf(e.date) !== month) continue;
-    const day = Number(e.date.slice(8)) - 1;
-    if (e.kind === "expense") plaisir[day] += e.amount;
-    if (e.kind === "charge") charges[day] += e.amount;
-    // Kept = income - charges - plaisir ± debts (savings transfers move money, they do not spend it).
-    if (e.kind !== "savings") garde[day] += signedAmount(e);
-  }
-  const running = (values: Cents[]) => {
-    let total = 0;
-    return values.map((v) => (total += v));
-  };
-  const p = running(plaisir);
-  const c = running(charges);
-  return { month, plaisir: p, charges: c, depenses: p.map((v, i) => v + c[i]), garde: running(garde) };
 }
 
 export type YearStats = {
@@ -543,12 +566,6 @@ export function yearStats(ledger: Ledger, year: number): YearStats {
 /** Recurring templates not added yet to the month. */
 export const pendingRecurring = (ledger: Ledger, month: string) =>
   ledger.recurring.filter((r) => !ledger.entries.some((e) => e.recurringId === r.id && monthOf(e.date) === month));
-
-/** Savings account balance today. */
-export const savingsBalance = (ledger: Ledger): Cents => savingsStartTotal(ledger) + ledger.entries.reduce((n, e) => n + savingsDelta(e), 0);
-
-/** What the livrets held before their first lines: the setting plus each livret's start. */
-const savingsStartTotal = (ledger: Pick<Ledger, "settings" | "savingsAccounts">) => ledger.settings.savingsStart + ledger.savingsAccounts.reduce((n, a) => n + (a.start ?? 0), 0);
 
 /** The day an entry hits the account balance: the bank's booking day when known, else the payment day. */
 const balanceDate = (e: Entry) => e.bookedDate ?? e.date;
@@ -610,32 +627,31 @@ export function accountLevels(ledger: Ledger, months: string[], today: string): 
 
 /** The level of every account at the end of each of `dates` (YYYY-MM-DD, or null for unknown), as in accountLevels. */
 export function levelsAt(ledger: Ledger, dates: (string | null)[], today: string): AccountLevels[] {
-  const savingsAt = (end: string, livret: string) =>
-    ledger.entries.reduce((n, e) => (e.kind === "savings" && (e.livret ?? "") === livret && e.date <= end ? n + savingsDelta(e) : n), 0);
   const flowAt = (end: string, account: string) => ledger.entries.reduce((n, e) => (balanceDate(e) <= end ? n + accountFlow(e, account) : n), 0);
   // Closed: nothing on it now, and no line for 6 months (a livret emptied then closed, an old bank).
   const sixMonthsAgo = `${shiftMonth(monthOf(today), -6)}-01`;
   const closed = (id: string, livret: boolean, balance: Cents) =>
-    balance === 0 && !ledger.entries.some((e) => (livret ? e.livret === id : accountOf(e) === id || e.to === id) && e.date >= sixMonthsAgo);
-  const now = (livret: boolean, id: string, start: Cents) => start + (livret ? savingsAt(today, id) : flowAt(today, id));
+    balance === 0 &&
+    !ledger.entries.some((e) => (livret ? e.livret === id : accountOf(e) === id || e.to === id) && e.date >= sixMonthsAgo) &&
+    !ledger.valuations.some((v) => v.livret === id && v.date >= sixMonthsAgo);
   const at = (value: (date: string) => Cents) => dates.map((date) => (date === null ? null : value(date)));
   const levels: AccountLevels[] = [
     { ...MAIN_ACCOUNT, type: "courant", closed: false, values: dates.map((date) => (date === null ? null : accountBalanceAt(ledger, date))) },
     ...ledger.accounts.map((a) => ({
       ...a,
       type: "courant" as const,
-      closed: closed(a.id, false, now(false, a.id, a.start ?? 0)),
+      closed: closed(a.id, false, (a.start ?? 0) + flowAt(today, a.id)),
       values: at((date) => (a.start ?? 0) + flowAt(date, a.id)),
     })),
     ...ledger.savingsAccounts.map((a) => ({
       ...a,
       type: "livret" as const,
       personal: true,
-      closed: closed(a.id, true, now(true, a.id, a.start ?? 0)),
-      values: at((date) => (a.start ?? 0) + savingsAt(date, a.id)),
+      closed: closed(a.id, true, livretBalanceAt(ledger, a.id, today)),
+      values: at((date) => livretBalanceAt(ledger, a.id, date)),
     })),
   ];
-  const loose = at((date) => ledger.settings.savingsStart + savingsAt(date, ""));
+  const loose = at((date) => ledger.settings.savingsStart + livretBalanceAt(ledger, "", date));
   if (loose.some((v) => v)) levels.push({ id: "", name: "Épargne sans livret", emoji: "🪙", type: "livret", personal: true, closed: false, values: loose });
   return levels;
 }
@@ -645,14 +661,3 @@ export const isSavingsAccount = (level: Pick<AccountLevels, "type" | "personal" 
 
 /** Savings account money not assigned to a goal yet (negative when the goals ask for more than the livret holds). */
 export const freeMoney = (ledger: Ledger): Cents => savingsBalance(ledger) - ledger.goals.reduce((n, g) => n + g.saved, 0);
-
-/** Cheeky one-liner on the budget gauge. */
-export function budgetMood(spent: Cents, budget: Cents): string {
-  if (!budget) return "Pas de budget fixé. Freestyle total.";
-  const ratio = spent / budget;
-  if (ratio === 0) return "Zéro dépense. Moine bouddhiste.";
-  if (ratio < 0.5) return "Tranquille. Tout roule.";
-  if (ratio < 0.8) return "Ça commence à chauffer.";
-  if (ratio <= 1) return "Frein à main. Maintenant.";
-  return "Budget explosé. Respire.";
-}

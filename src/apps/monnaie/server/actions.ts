@@ -13,6 +13,8 @@ import {
   addGoal,
   addSavingsAccount,
   deleteSavingsAccount,
+  addValuation,
+  deleteValuation,
   addCurrentAccount,
   deleteCurrentAccount,
   bulkDeleteEntries,
@@ -237,7 +239,7 @@ export async function commitImport(_prev: FormState, formData: FormData): Promis
 }
 
 export async function createSavingsAccount(_prev: FormState, formData: FormData): Promise<FormState> {
-  return attempt(() => addSavingsAccount({ name: text(formData, "name"), emoji: text(formData, "emoji") }), "Livret ajouté.");
+  return attempt(() => addSavingsAccount({ name: text(formData, "name"), emoji: text(formData, "emoji"), tracked: formData.get("tracked") === "on" }), "Livret ajouté.");
 }
 
 export async function createCurrentAccount(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -255,6 +257,19 @@ export async function removeCurrentAccount(id: string) {
 
 export async function removeSavingsAccount(id: string) {
   await deleteSavingsAccount(id);
+  refresh();
+}
+
+/** Records what a tracked livret (the bot) was worth at a date. */
+export async function createValuation(livret: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const raw = text(formData, "value");
+  const value = parseOptionalAmount(raw);
+  if (!raw || value === undefined) return { error: "Valeur invalide (ex : 8 500 ou 8 512,40)." };
+  return attempt(() => addValuation(livret, text(formData, "date"), value), "Valeur enregistrée.");
+}
+
+export async function removeValuation(id: string) {
+  await deleteValuation(id);
   refresh();
 }
 

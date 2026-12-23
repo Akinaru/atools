@@ -24,6 +24,7 @@ import {
   type Recurring,
   type SavingsAccount,
   type Settings,
+  type Valuation,
 } from "../money";
 
 export const SLUG = "monnaie";
@@ -57,6 +58,7 @@ export async function readLedger(): Promise<Ledger> {
       checkpoints: data.checkpoints ?? [],
       accounts: data.accounts ?? [],
       savingsAccounts: data.savingsAccounts ?? [],
+      valuations: data.valuations ?? [],
       customCategories: data.customCategories ?? [],
       categoryBudgets: data.categoryBudgets ?? {},
       // Only known settings: older files also had a single "fixedCosts" amount, now real "charge" entries.
@@ -493,24 +495,49 @@ export function applyImport(target: { type: "account" | "livret"; id: string }, 
 
 // --- Savings accounts ---
 
-export function addSavingsAccount(input: { name: unknown; emoji: unknown }): Promise<SavingsAccount> {
+/** Adds a livret; `tracked` when its value is reported by hand (see addValuation). */
+export function addSavingsAccount(input: { name: unknown; emoji: unknown; tracked?: unknown }): Promise<SavingsAccount> {
   const name = text(input.name, 30);
   if (!name) throw new LedgerError("Donne un nom au livret.");
   const emoji = [...text(input.emoji, 16)].slice(0, 2).join("") || "🐷";
   return update((ledger) => {
     if (ledger.savingsAccounts.some((a) => a.name.toLowerCase() === name.toLowerCase())) throw new LedgerError("Ce livret existe déjà.");
     const slug = name.normalize("NFD").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 30) || "livret";
-    const account: SavingsAccount = { id: `l-${slug}-${randomUUID().slice(0, 4)}`, name, emoji };
+    const account: SavingsAccount = { id: `l-${slug}-${randomUUID().slice(0, 4)}`, name, emoji, ...(input.tracked === true && { tracked: true }) };
     ledger.savingsAccounts.push(account);
     return account;
   });
 }
 
-/** Deletes a savings account: its lines stay (the money moved), no longer attributed to a livret. */
+/** Deletes a savings account and its valuations: its lines stay (the money moved), no longer attributed to a livret. */
 export function deleteSavingsAccount(id: string): Promise<void> {
   return update((ledger) => {
     ledger.savingsAccounts = ledger.savingsAccounts.filter((a) => a.id !== id);
+    ledger.valuations = ledger.valuations.filter((v) => v.livret !== id);
     for (const entry of ledger.entries) if (entry.livret === id) delete entry.livret;
+  });
+}
+
+/** Records the value of a tracked livret at the end of a day (one per day: a new one replaces it). */
+export function addValuation(livret: unknown, date: unknown, value: unknown): Promise<Valuation> {
+  if (typeof date !== "string" || !isValidDate(date)) throw new LedgerError("Date invalide (AAAA-MM-JJ).");
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > MAX_AMOUNT) throw new LedgerError("Valeur invalide.");
+  return update((ledger) => {
+    const account = ledger.savingsAccounts.find((a) => a.id === livret);
+    if (!account) throw new LedgerError("Livret inconnu.");
+    if (!account.tracked) throw new LedgerError("Ce livret suit ses lignes : sa valeur ne se pointe pas.");
+    const valuation: Valuation = { id: randomUUID(), livret: account.id, date, value, createdAt: new Date().toISOString() };
+    ledger.valuations = [...ledger.valuations.filter((v) => v.livret !== account.id || v.date !== date), valuation];
+    return valuation;
+  });
+}
+
+/** Returns false when the valuation did not exist. */
+export function deleteValuation(id: string): Promise<boolean> {
+  return update((ledger) => {
+    const before = ledger.valuations.length;
+    ledger.valuations = ledger.valuations.filter((v) => v.id !== id);
+    return ledger.valuations.length < before;
   });
 }
 

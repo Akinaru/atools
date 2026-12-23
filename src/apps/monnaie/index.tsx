@@ -6,10 +6,10 @@ import { api } from "./api";
 import { monthName, MONTH_PATTERN, toDateString } from "./money";
 import { readLedger } from "./server/store";
 import { VIEW_COOKIES } from "./server/view";
+import { BlocsView } from "./ui/blocs/BlocsView";
 import { GoalsView } from "./ui/GoalsView";
 import { LinesView } from "./ui/LinesView";
 import { SavingsView } from "./ui/SavingsView";
-import { MonthView } from "./ui/MonthView";
 import { SETTINGS_TABS, SettingsView } from "./ui/SettingsView";
 import { YearView } from "./ui/YearView";
 
@@ -18,6 +18,7 @@ async function Page({ path }: { path: string[] }) {
   if (rest.length || (sub && section !== "reglages")) notFound();
   // The import moved into the settings.
   if (section === "import") redirect("/apps/monnaie/reglages/import");
+  if (section === "nouveau") redirect("/apps/monnaie");
   // The default month and year depend on today's date.
   await io();
   const today = toDateString(new Date());
@@ -27,7 +28,7 @@ async function Page({ path }: { path: string[] }) {
   const month = jar.get(VIEW_COOKIES.month)?.value;
   const year = jar.get(VIEW_COOKIES.year)?.value;
 
-  if (!section) return <MonthView ledger={ledger} month={month && MONTH_PATTERN.test(month) ? month : today.slice(0, 7)} today={today} />;
+  if (!section) return <BlocsView ledger={ledger} month={month && MONTH_PATTERN.test(month) ? month : today.slice(0, 7)} today={today} />;
   if (section === "annee") return <YearView ledger={ledger} year={year && /^\d{4}$/.test(year) ? Number(year) : Number(today.slice(0, 4))} today={today} />;
   if (section === "objectifs") return <GoalsView ledger={ledger} />;
   if (section === "lignes") return <LinesView ledger={ledger} />;
@@ -76,7 +77,7 @@ const app: App = {
   name: "Monnaie",
   description: "Ce que je gagne, ce que je crame pour le plaisir, et ce qu'il me reste. Mois par mois.",
   icon: "💸",
-  accent: "linear-gradient(135deg, #11121a, #272935 60%, #ff7a2f)",
+  accent: "linear-gradient(135deg, #101013, #1b1b20 60%, #45d3a1)",
   cover: "/assets/monnaie/tile.svg",
   Page,
   title,
