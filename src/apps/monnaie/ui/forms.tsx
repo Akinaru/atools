@@ -130,7 +130,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
 
 export function RecurringForm({ categories }: { categories: Categories }) {
   // Debts are one-off (they need a person), transfers stay between my accounts: not offered as recurring.
-  const [kind, setKind] = useState<Exclude<Kind, "debt" | "transfer">>("income");
+  const [kind, setKind] = useState<Exclude<Kind, "debt" | "transfer" | "passage">>("income");
   const [category, setCategory] = useState(categories.income[0].id);
   return (
     <ActionForm action={createRecurring} className="grid gap-4 sm:grid-cols-2">
@@ -143,7 +143,7 @@ export function RecurringForm({ categories }: { categories: Categories }) {
               name="kind"
               value={kind}
               onChange={(v) => {
-                setKind(v as Exclude<Kind, "debt" | "transfer">);
+                setKind(v as Exclude<Kind, "debt" | "transfer" | "passage">);
                 setCategory(categories[v as Kind][0].id);
               }}
               options={kindOptions(["income", "charge", "savings", "expense"])}

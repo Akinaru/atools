@@ -51,22 +51,37 @@ button.bl-tile:hover { transform: translateY(-3px); }
 button.bl-tile:active { transform: scale(0.985); }
 /* The chosen one: a ring outside, and a notch that points at what it drives. */
 .bl-tile[aria-selected="true"] { box-shadow: 0 0 0 3px var(--mn-bg), 0 0 0 5px var(--tile); }
+.bl-tile[data-plain][aria-selected="true"] { box-shadow: 0 0 0 3px var(--mn-bg), 0 0 0 5px var(--mn-text); }
 .bl-tile-name { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 1rem; font-weight: 600; white-space: nowrap; }
 .bl-tile-name em { font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; }
 .bl-tile strong { margin-top: auto; font-size: 2.125rem; font-weight: 640; font-stretch: 104%; line-height: 1.05; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bl-tile[data-lead] { min-width: 19rem; }
 .bl-tile[data-lead] strong { font-size: 3.5rem; }
 .bl-tile-gap { margin-top: 0.375rem; font-size: 0.875rem; font-weight: 500; white-space: nowrap; }
-.bl-tile[data-minus] { background: var(--mn-panel); color: var(--mn-red); box-shadow: inset 0 0 0 2px var(--mn-red); }
-.bl-tile[data-minus][aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--mn-red), 0 0 0 3px var(--mn-bg), 0 0 0 5px var(--mn-red); }
+
+/* The month in one sum: the balance = livrets + current account. */
+.bl-sum { display: grid; grid-template-columns: minmax(0, 1.7fr) auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0.625rem; }
+.bl-sum > span { color: var(--mn-muted); font-size: 1.75rem; font-weight: 600; line-height: 1; }
+.bl-sum .bl-tile { min-width: 0; height: 11rem; }
+.bl-sum .bl-tile[data-lead] strong { font-size: 4rem; }
+.bl-verdict { padding: 0.125rem 0.75rem; border-radius: 99px; background: rgb(16 16 19 / 0.14); }
+/* Then why: smaller, on cards. */
+.bl-why { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.625rem; margin: 0.625rem 0; }
+.bl-why button { display: grid; grid-template-columns: 1fr auto; gap: 0.125rem 0.75rem; align-items: baseline; padding: 0.875rem 1.375rem; border-radius: 1.375rem; background: var(--mn-panel); text-align: left; cursor: pointer; transition: background 0.15s; }
+.bl-why button:hover { background: var(--mn-panel-2); }
+.bl-why button[aria-selected="true"] { box-shadow: 0 0 0 2px var(--hue); }
+.bl-why button > span { display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
+.bl-why i { width: 0.625rem; height: 0.625rem; border-radius: 3px; background: var(--hue); }
+.bl-why b { color: var(--mn-text); font-size: 1.125rem; font-weight: 620; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bl-why small { grid-column: 1 / -1; min-height: 1.2em; color: var(--mn-muted); font-size: 0.8125rem; }
 
 /* A tile of an account: weight without a colour of its own. */
 .bl-tile[data-plain] { background: var(--mn-panel); color: var(--mn-text); }
 .bl-tile[data-plain] .bl-tile-gap, .bl-tile[data-plain] em { color: var(--mn-muted); }
 
+.bl-notice b { color: var(--mn-text); font-weight: 620; }
+.bl-notice .mn-btn { margin-block: -0.125rem; }
 .bl-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin-bottom: 0.625rem; padding: 0.75rem 0.75rem 0.75rem 1.375rem; border-radius: 1.375rem; background: var(--mn-panel); }
-.bl-budget { display: block; height: 0.375rem; margin-top: 0.5rem; border-radius: 99px; background: rgb(16 16 19 / 0.2); overflow: hidden; }
-.bl-budget i { display: block; height: 100%; border-radius: 99px; background: var(--tile-ink); }
 
 /* --- Cards --- */
 
@@ -143,19 +158,18 @@ button.bl-tile:active { transform: scale(0.985); }
 .bl-lines li small { color: var(--mn-muted); font-size: 0.8125rem; }
 .bl-lines li strong { font-weight: 620; font-variant-numeric: tabular-nums; }
 .bl-lines li strong:not([data-tone]) { color: var(--mn-text); }
+.bl-lines li strong.bl-moved { color: var(--mn-muted); font-weight: 500; }
 .bl-lines .bl-none { padding: 0.75rem 0.625rem; }
 
-.bl-legend { display: flex; flex-wrap: wrap; gap: 0.125rem 1rem; color: var(--mn-muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
-.bl-legend b { color: var(--mn-text); }
-.bl-legend > b::first-letter { text-transform: uppercase; }
-.bl-legend b[data-tone="bad"] { color: var(--mn-red); }
-.bl-legend i { display: inline-block; width: 0.625rem; height: 0.625rem; margin-right: 0.125rem; border-radius: 3px; background: var(--hue); }
 .bl-months { flex: 1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); min-height: 17rem; margin: 0 -0.375rem; }
 .bl-months button { display: flex; flex-direction: column; gap: 0.5rem; align-items: center; padding: 0.5rem 0.375rem 0.375rem; border-radius: 0.875rem; color: var(--mn-muted); font-size: 0.8125rem; cursor: pointer; transition: background 0.15s; }
 .bl-months button:hover { background: var(--mn-hover); }
 .bl-months button[aria-current] { background: var(--mn-panel-2); color: var(--mn-text); font-weight: 600; }
-.bl-months button > span { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; width: 100%; max-width: 2.25rem; }
-.bl-months i { display: block; border-radius: 4px; background: var(--hue); transition: height 0.4s var(--mn-ease); }
+.bl-months button > span { flex: 1; position: relative; width: 100%; max-width: 3rem; margin-block: 1.375rem; }
+.bl-months button > span::before { content: ""; position: absolute; left: -0.75rem; right: -0.75rem; bottom: var(--zero); height: 1px; background: var(--mn-line-strong); }
+.bl-months i { position: absolute; left: 0; right: 0; min-height: 2px; border-radius: 6px 6px 0 0; background: var(--hue); transition: height 0.4s var(--mn-ease), bottom 0.4s var(--mn-ease); }
+.bl-months i[data-minus] { border-radius: 0 0 6px 6px; }
+.bl-months b { position: absolute; left: 50%; translate: -50% 0; padding-block: 0.125rem; color: var(--mn-text); font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .bl-tracked form { margin-top: 1.25rem; }
 
@@ -186,6 +200,8 @@ button.bl-tile:active { transform: scale(0.985); }
   .bl-search { padding: 0 0.6875rem; }
   .bl-tile { min-width: 11rem; } .bl-tile[data-lead] { min-width: 15rem; } .bl-tile[data-lead] strong { font-size: 2.75rem; }
   .bl-tile-gap { white-space: normal; line-height: 1.2; }
+  .bl-sum .bl-tile[data-lead] strong { font-size: 3rem; } .bl-sum .bl-tile strong { font-size: 1.75rem; }
+  .bl-why button { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 52rem) {
@@ -202,6 +218,14 @@ button.bl-tile:active { transform: scale(0.985); }
   .bl-tile, .bl-tiles--wrap .bl-tile { min-width: calc(50% - 0.3125rem); height: 8rem; padding: 1rem; flex-basis: calc(50% - 0.3125rem); }
   .bl-tile[data-lead], .bl-tiles--wrap .bl-tile[data-lead] { min-width: 100%; }
   .bl-tile strong { font-size: 1.625rem; }
+  .bl-sum { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.5rem; margin-bottom: 0.5rem; }
+  .bl-sum > span:first-of-type { display: none; }
+  .bl-sum > span { font-size: 1.25rem; }
+  .bl-sum .bl-tile { height: 7.5rem; } .bl-sum .bl-tile[data-lead] { grid-column: 1 / -1; height: 9rem; }
+  .bl-sum .bl-tile strong { font-size: 1.4375rem; }
+  .bl-why { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0 0 0.5rem; } .bl-why button { padding: 0.75rem 1rem; }
+  .bl-why button:first-child:nth-last-child(3) { grid-column: 1 / -1; }
+  .bl-months b { font-size: 0.625rem; }
   .bl-w4 { grid-column: span 12; }
   .bl-accounts li a { display: block; margin-left: 0; }
   .bl-forecast { justify-items: start; }

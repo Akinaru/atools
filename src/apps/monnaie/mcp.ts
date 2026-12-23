@@ -42,7 +42,7 @@ const FILTER_SCHEMA = {
   kinds: {
     type: "array",
     items: { type: "string", enum: KINDS },
-    description: "Types de lignes : income (revenu), expense (dépense plaisir), charge (charge nécessaire), savings (mouvement de livret), debt, transfer (virement interne)",
+    description: "Types de lignes : income (revenu), expense (dépense plaisir), charge (charge nécessaire), savings (mouvement de livret), debt, transfer (virement interne), passage (argent d'autrui qui ne fait que passer : hors de tous les totaux)",
   },
   category: { type: "string", description: "Id de catégorie (voir monnaie_overview > categories)" },
   account: { type: "string", description: "Id d'un compte courant (voir monnaie_overview)" },

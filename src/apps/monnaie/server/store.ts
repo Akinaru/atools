@@ -95,7 +95,7 @@ function update<T>(change: (ledger: Ledger) => T): Promise<T> {
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
 function checkKind(value: unknown): Kind {
-  if (typeof value !== "string" || !Object.hasOwn(CATEGORIES, value)) throw new LedgerError("Type invalide (income, expense, charge, savings ou debt).");
+  if (typeof value !== "string" || !Object.hasOwn(CATEGORIES, value)) throw new LedgerError("Type invalide (income, expense, charge, savings, debt, transfer ou passage).");
   return value as Kind;
 }
 
@@ -465,7 +465,8 @@ export function applyImport(target: { type: "account" | "livret"; id: string }, 
           additions.push({ id: randomUUID(), ...entry, ...ids, bankLabel, bookedDate, createdAt: now });
         }
         result.added++;
-        if (match) {
+        // Money passing through is a one-off: the next cheque is not.
+        if (match && entry.kind !== "passage") {
           const other = entry.kind === "transfer" ? (accountOf(entry) === target.id ? entry.to : accountOf(entry)) : undefined;
           learned.push({ match, kind: entry.kind, category: entry.category, label: entry.label, person: entry.person, account: other, via });
         }

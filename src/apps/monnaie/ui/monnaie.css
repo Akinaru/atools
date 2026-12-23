@@ -23,11 +23,14 @@
   --on-solid: #101013;
   /* tiles: a vivid fill under dark text */
   --t-reste: #45d3a1;
+  --t-moins: #ff8f73;
+  --t-neutre: var(--mn-text);
   --t-cote: #7db0ff;
   --t-plaisir: #ff9468;
   --t-charges: #c799f5;
   --t-dette: #b9b9c4;
   /* marks: curves and bars on a card (checked for color blindness, in this order) */
+  --b-neutre: var(--mn-body);
   --b-reste: #22b384;
   --b-cote: #5792f7;
   --b-plaisir: #ee6b3a;

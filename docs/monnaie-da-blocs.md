@@ -1,19 +1,28 @@
 # Monnaie : la DA « Blocs »
 
-**L'idée** : l'argent du mois est fait de blocs. Chaque bloc est aussi large que ce qu'il pèse, et la couleur ne sert qu'à l'argent. Tout le reste est neutre.
+**L'idée** : l'argent est fait de blocs, et la couleur ne sert qu'à l'argent. Tout le reste est neutre.
+
+**La page du mois répond d'abord à une question** : « ce mois-ci, je suis en positif ou en négatif ? »
+
+1. Le bilan, en géant, vert ou rouge : livrets et comptes courants réunis.
+2. Où est cet argent : bilan = livrets + comptes courants. Un virement vers un livret ne change donc pas le bilan.
+3. Pourquoi, en plus petit : entré − charges − plaisir ± dettes et avances = bilan.
+
+Tous ces montants portent leur signe. L'argent de passage (reçu pour quelqu'un), le compte pro et les valeurs notées à la main (Bot) restent dehors.
 
 ## Couleurs
 
 | Usage | Tuile (texte foncé dessus) | Trait, sombre | Trait, clair |
 | --- | --- | --- | --- |
-| Ce qu'il reste, revenus | `#45d3a1` | `#22b384` | `#00805f` |
+| Bilan positif, revenus | `#45d3a1` | `#22b384` | `#00805f` |
 | Mis de côté | `#7db0ff` | `#5792f7` | `#2a6fd6` |
 | Plaisir | `#ff9468` | `#ee6b3a` | `#e0452a` |
 | Charges | `#c799f5` | `#ae7bee` | `#7d45b8` |
 
 - Un usage garde sa couleur sur tous les écrans. Boutons, onglets et sélections sont noirs ou blancs, jamais colorés.
 - Les traits sont vérifiés pour le daltonisme sur le fond des cartes, dans les deux thèmes. À refaire si une couleur change.
-- Dettes et avances : gris. Un compte : tuile neutre (`data-plain`).
+- Bilan négatif : tuile `#ff8f73`. Dettes et avances : gris. Comptes courants et argent entré : neutres.
+- Un compte : tuile neutre (`data-plain`).
 - Rouge et vert de texte : seulement pour dire mauvais ou bon.
 
 ## Texte et formes
@@ -31,7 +40,7 @@
 
 ## Mots
 
-Tutoiement, phrases courtes, un fait par ligne : « Il te reste », « 51 € de plus », « Il te manquerait 120 € au 31 ».
+Tutoiement, phrases courtes, un fait par ligne : « Bilan de novembre », « 51 € de plus que d'habitude », « Tu finirais à +542 € au 31 ».
 
 ## Où c'est
 

@@ -486,7 +486,7 @@ function ReviewRow({
           size="sm"
           value={d.kind}
           disabled={off || isLivret}
-          onChange={(v) => onChange({ kind: v as Kind, category: all[v as Kind][0].id, other: "" })}
+          onChange={(v) => onChange({ kind: v as Kind, category: v === "passage" && d.row.amount < 0 ? "paye" : all[v as Kind][0].id, other: "" })}
           options={kindOptions(kinds)}
         />
         <Picker

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
-import { dayMonth, daysInMonth, formatMoney, formatSigned, getCategory, monthName, monthOf, monthShortName, shiftMonth, signedAmount, type AccountNames, type Categories, type Cents, type DebtBalance, type Entry } from "../../money";
+import { dayMonth, daysInMonth, formatMoney, formatSigned, getCategory, monthName, monthOf, monthShortName, savingsDelta, shiftMonth, signedAmount, type AccountNames, type Categories, type Cents, type DebtBalance, type Entry } from "../../money";
 import { isTyping } from "@/components/console/sound";
 import { addRecurringToMonth, showMonth } from "../../server/actions";
 import { EntryDialog } from "../EntryDialog";
@@ -27,7 +27,13 @@ const PAGES = [
 ];
 const whole = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 const round = (cents: Cents) => whole.format(Math.abs(cents) / 100);
-const hue = (bucket: Bucket) => ({ "--hue": `var(--b-${bucket})`, "--tile": `var(--t-${bucket})` }) as CSSProperties;
+/** The balance is green or red; what is on the accounts or came in has no colour of its own. */
+const hue = (bucket: Bucket, minus = false) => {
+  const ink = bucket === "total" ? "reste" : bucket === "reste" || bucket === "entre" || bucket === "passage" ? "neutre" : bucket;
+  return { "--hue": bucket === "total" && minus ? "var(--mn-red)" : `var(--b-${ink})`, "--tile": bucket === "total" && minus ? "var(--t-moins)" : `var(--t-${ink})` } as CSSProperties;
+};
+/** The views that take every line in. */
+const isWhole = (bucket: Bucket) => bucket === "total" || bucket === "reste";
 const isSameMonth = (month: string, date: string) => date.startsWith(month);
 const spentAt = (f: Flow, d: number) => f.totals[d].plaisir + f.totals[d].charges;
 
@@ -69,7 +75,7 @@ export function Blocs({
   debts: DebtBalance[];
 }) {
   const [month, setMonth] = useState(startMonth);
-  const [bucket, setBucket] = useState<Bucket>("reste");
+  const [bucket, setBucket] = useState<Bucket>("total");
   const [category, setCategory] = useState<string | null>(null);
   const [peek, setPeek] = useState<string | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -95,7 +101,7 @@ export function Blocs({
   const day = Math.min(hover ?? pin ?? known, known);
   const now = flow.totals[day];
   const open = isCurrent && known < flow.days;
-  const rest = flow.totals[known].reste;
+  const rest = flow.totals[known][bucket];
   const expected = end ?? rest - usualRest;
   const index = months.indexOf(month);
   const shownCategory = peek ?? category;
@@ -112,6 +118,7 @@ export function Blocs({
 
   const choose = (to: Bucket) => {
     setBucket(to);
+    setEnd(null);
     setCategory(null);
     setPeek(null);
   };
@@ -126,7 +133,7 @@ export function Blocs({
     setEnd(null);
     setCategory(null);
     setPeek(null);
-    if (bucket !== "reste" && !flows.get(to)!.totals.at(-1)![bucket]) setBucket("reste");
+    if ((bucket === "dette" || bucket === "passage") && !flows.get(to)!.totals.at(-1)![bucket]) setBucket("total");
   };
 
   const onArrow = useEffectEvent((event: KeyboardEvent) => {
@@ -140,7 +147,7 @@ export function Blocs({
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
-  const filtered = category !== null || pin !== null || bucket !== "reste";
+  const filtered = category !== null || pin !== null || bucket !== "total";
   useEffect(() => {
     if (!filtered) return;
     const onKey = (event: KeyboardEvent) => {
@@ -150,15 +157,21 @@ export function Blocs({
       event.stopPropagation();
       setCategory(null);
       setPin(null);
-      setBucket("reste");
+      setBucket("total");
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [filtered]);
 
+  // Received for someone and not spent yet, all months together (or paid first, and still to receive).
+  const passing = useMemo(() => {
+    const until = `${month}-${String(known).padStart(2, "0")}`;
+    return entries.reduce((n, e) => (e.kind === "passage" && e.date <= until ? n + signedAmount(e) : n), 0);
+  }, [entries, month, known]);
+
   const label = shownCategory ? flow.slots.find((s) => mark(s.bucket, s.category.id) === shownCategory)?.category.label : null;
   const chartBucket: Bucket = shownCategory ? (shownCategory.split("/")[0] as Bucket) : bucket;
-  const forecasting = open && bucket === "reste" && !shownCategory;
+  const forecasting = open && isWhole(bucket) && !shownCategory;
   const daysLeft = flow.days - known;
 
   return (
@@ -213,17 +226,30 @@ export function Blocs({
             </div>
           )}
 
-          <Tiles budget={budget} flow={flow} past={past} day={day} now={now} bucket={bucket} live={hover !== null} onChoose={choose} />
+          <Tiles budget={budget} flow={flow} past={past} day={day} now={now} open={isCurrent} bucket={bucket} live={hover !== null} onChoose={choose} />
+
+          {passing !== 0 && (
+            <div className="bl-notice">
+              <p>
+                <b>{formatMoney(Math.abs(passing))} de passage</b> {passing > 0 ? "sur tes comptes : pas à toi, donc pas comptés dans ton bilan." : "avancés : on te les doit, ils ne comptent pas dans ton bilan."}
+              </p>
+              {flow.entries.some((e) => e.kind === "passage") && (
+                <button type="button" className="mn-btn mn-btn--dark mn-btn--sm" onClick={() => choose(bucket === "passage" ? "total" : "passage")}>
+                  {bucket === "passage" ? "Revenir au bilan" : "Voir"}
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="bl-grid">
             <Card
               className="bl-w8 bl-main"
-              title={label ?? (bucket === "reste" ? "Ce qu'il te reste, jour après jour" : `${BUCKET_LABELS[bucket]}, jour après jour`)}
+              title={label ?? (bucket === "total" ? "Ton bilan, jour après jour" : `${BUCKET_LABELS[bucket]}, jour après jour`)}
               aside={
                 forecasting ? (
                   <span className="bl-forecast">
                     <span>
-                      {expected < 0 ? "Il te manquerait" : "Il te resterait"} <b data-tone={expected < 0 ? "bad" : undefined}>{formatMoney(Math.abs(expected))}</b> au {flow.days}
+                      Tu finirais à <b data-tone={expected < 0 ? "bad" : undefined}>{formatSigned(expected)}</b> au {flow.days}
                     </span>
                     <small>
                       en dépensant {round((rest - expected) / daysLeft)} par jour{end === null ? ", comme d'habitude" : ""}
@@ -240,7 +266,7 @@ export function Blocs({
                   </span>
                 )
               }
-              style={hue(chartBucket)}
+              style={hue(chartBucket, now[chartBucket] < 0)}
             >
               <MonthChart month={month} values={curve.values} usual={curve.usual} known={known} day={day} end={forecasting ? expected : null} onDay={setHover} onPin={(d) => setPin(d === known ? null : d)} onEnd={setEnd} />
             </Card>
@@ -249,7 +275,7 @@ export function Blocs({
 
             <CategoryCard budgets={budgets} flow={flow} past={past} day={day} bucket={bucket} selected={category} onPeek={setPeek} onSelect={(id) => setCategory(id === category ? null : id)} />
             <Calendar flow={flow} known={known} day={day} bucket={chartBucket} category={shownCategory} onDay={setHover} onPin={(d) => setPin(d === pin || d === known ? null : d)} />
-            <Lines flow={flow} categories={categories} day={pin} bucket={bucket} category={category} title={label && category ? label : null} onClear={filtered ? () => { choose("reste"); setPin(null); } : null} />
+            <Lines flow={flow} categories={categories} day={pin} bucket={bucket} category={category} title={label && category ? label : null} onClear={filtered ? () => { choose("total"); setPin(null); } : null} />
 
             <Months flows={months.map((m) => flows.get(m)!)} month={month} bucket={bucket} wide={tracked.length === 0} onOpen={(m) => { goTo(m); page.current?.scrollIntoView({ behavior: "smooth" }); }} />
             {tracked.map((t) => (
@@ -274,37 +300,57 @@ function Card({ title, aside, children, className = "", style }: { title: ReactN
   );
 }
 
-/** The month's money in blocks: the wider, the more it weighs. The chosen one drives the rest of the page. */
-function Tiles({ budget, flow, past, day, now, bucket, live, onChoose }: { budget: Cents; flow: Flow; past: Flow[]; day: number; now: Flow["totals"][number]; bucket: Bucket; live: boolean; onChoose: (bucket: Bucket) => void }) {
-  const shown = (["reste", "cote", "dette", "plaisir", "charges"] as const).filter((b) => b === "reste" || flow.totals.at(-1)![b] > 0);
-  const whole = shown.reduce((n, b) => n + Math.max(now[b], 0), 0);
+/**
+ * First how the month ends, livrets and current accounts together, and where that money is; then, smaller, why.
+ * The chosen one drives the rest of the page.
+ */
+function Tiles({ budget, flow, past, day, now, open, bucket, live, onChoose }: { budget: Cents; flow: Flow; past: Flow[]; day: number; now: Flow["totals"][number]; open: boolean; bucket: Bucket; live: boolean; onChoose: (bucket: Bucket) => void }) {
+  const usual = (b: Bucket) => averageAt(past, day, (f, d) => f.totals[d][b]);
+  const money = (value: Cents) => (live ? formatSigned(value) : <AnimatedMoney value={value} duration={450} signed />);
+  const tab = (b: Bucket) => ({ type: "button" as const, role: "tab", "aria-selected": b === bucket, onClick: () => onChoose(b) });
+  const minus = now.total < 0;
+  const why = (["entre", "charges", "plaisir", "dette"] as const).filter((b) => b !== "dette" || flow.totals.at(-1)!.dette !== 0);
+  const versus = (b: Bucket) => {
+    const gap = Math.abs(now[b]) - Math.abs(usual(b));
+    return !past.length || b === "dette" ? "" : Math.abs(gap) < 500 ? "comme d'habitude" : `${round(gap)} de ${gap > 0 ? "plus" : "moins"} que d'habitude`;
+  };
   return (
-    <div className="bl-tiles" role="tablist" aria-label="L'argent du mois">
-      {shown.map((b) => {
-        const value = now[b];
-        const gap = value - averageAt(past, day, (f, d) => f.totals[d][b]);
-        const minus = value < 0;
-        const share = whole ? Math.round((Math.max(value, 0) / whole) * 100) : 0;
-        return (
-          <button key={b} type="button" role="tab" aria-selected={b === bucket} className="bl-tile" data-minus={minus ? "" : undefined} data-lead={b === "reste" ? "" : undefined} style={{ ...hue(b), flexGrow: Math.max(share, 1) }} onClick={() => onChoose(b)}>
-            <span className="bl-tile-name">
-              {minus ? "Sorti en trop" : BUCKET_LABELS[b]}
-              {!minus && <em>{share} %</em>}
+    <div role="tablist" aria-label="L'argent du mois">
+      <div className="bl-sum">
+        <button {...tab("total")} className="bl-tile" data-lead="" style={hue("total", minus)}>
+          <span className="bl-tile-name">
+            Bilan {/^[ao]/.test(monthName(flow.month)) ? "d'" : "de "}
+            {monthName(flow.month)}
+            <em className="bl-verdict">{minus ? "En négatif" : "En positif"}</em>
+          </span>
+          <strong>{money(now.total)}</strong>
+          <span className="bl-tile-gap">{past.length > 0 && `D'habitude${open ? " à cette date" : ""} : ${formatSigned(usual("total"))}`}</span>
+        </button>
+        <span aria-hidden>=</span>
+        <button {...tab("cote")} className="bl-tile" style={hue("cote")}>
+          <span className="bl-tile-name">{BUCKET_LABELS.cote}</span>
+          <strong>{money(now.cote)}</strong>
+          <span className="bl-tile-gap">{now.cote > 0 ? "mis de côté" : now.cote < 0 ? "repris sur tes livrets" : "rien versé"}</span>
+        </button>
+        <span aria-hidden>+</span>
+        <button {...tab("reste")} className="bl-tile" data-plain="" style={hue("reste")}>
+          <span className="bl-tile-name">{BUCKET_LABELS.reste}</span>
+          <strong data-tone={now.reste < 0 ? "bad" : undefined}>{money(now.reste)}</strong>
+          <span className="bl-tile-gap">{now.reste < 0 ? "en moins dessus" : "en plus dessus"}</span>
+        </button>
+      </div>
+      <div className="bl-why">
+        {why.map((b) => (
+          <button key={b} {...tab(b)} style={hue(b)}>
+            <span>
+              <i aria-hidden />
+              {BUCKET_LABELS[b]}
             </span>
-            <strong>{live ? formatMoney(Math.abs(value)) : <AnimatedMoney value={Math.abs(value)} duration={450} />}</strong>
-            <span className="bl-tile-gap">
-              {b === "plaisir" && budget > 0 ? (
-                <>
-                  {value > budget ? `Budget dépassé de ${round(value - budget)}` : `Encore ${round(budget - value)} sur ${round(budget)}`}
-                  <span className="bl-budget">
-                    <i style={{ width: `${Math.min(value / budget, 1) * 100}%` }} />
-                  </span>
-                </>
-              ) : !past.length ? "" : Math.abs(gap) < 500 ? "comme d'habitude" : `${round(gap)} de ${gap > 0 ? "plus" : "moins"}${b === "reste" ? " que d'habitude" : ""}`}
-            </span>
+            <b>{money(b === "entre" || b === "dette" ? now[b] : -now[b])}</b>
+            <small>{b === "plaisir" && budget > 0 ? (now.plaisir > budget ? `budget dépassé de ${round(now.plaisir - budget)}` : `encore ${round(budget - now.plaisir)} sur ${round(budget)}`) : versus(b)}</small>
           </button>
-        );
-      })}
+        ))}
+      </div>
     </div>
   );
 }
@@ -398,15 +444,15 @@ function CategoryCard({ budgets, flow, past, day, bucket, selected, onPeek, onSe
 function Calendar({ flow, known, day, bucket, category, onDay, onPin }: { flow: Flow; known: number; day: number; bucket: Bucket; category: string | null; onDay: (day: number | null) => void; onPin: (day: number) => void }) {
   const read = (d: number) => {
     if (category) return flow.slots.find((s) => `${s.bucket}/${s.category.id}` === category)?.cum[d] ?? 0;
-    return bucket === "reste" ? spentAt(flow, d) : flow.totals[d][bucket];
+    return isWhole(bucket) ? spentAt(flow, d) : flow.totals[d][bucket];
   };
   const amounts = Array.from({ length: flow.days }, (_, i) => read(i + 1) - read(i));
   const most = Math.sqrt(Math.max(...amounts.map(Math.abs), 1));
   const first = (new Date(Number(flow.month.slice(0, 4)), Number(flow.month.slice(5)) - 1, 1).getDay() + 6) % 7;
   const empty = amounts.slice(0, known).filter((a) => !a).length;
   return (
-    <Card className="bl-w4" title="Jour par jour" aside={<span className="bl-soft">{empty} jour{empty > 1 ? "s" : ""} sans rien</span>} style={hue(bucket === "reste" ? "charges" : bucket)}>
-      <div className="bl-cal" data-neutral={bucket === "reste" && !category ? "" : undefined} onPointerLeave={() => onDay(null)}>
+    <Card className="bl-w4" title="Jour par jour" aside={<span className="bl-soft">{empty} jour{empty > 1 ? "s" : ""} sans rien</span>} style={hue(isWhole(bucket) ? "charges" : bucket)}>
+      <div className="bl-cal" data-neutral={isWhole(bucket) && !category ? "" : undefined} onPointerLeave={() => onDay(null)}>
         {["L", "M", "M", "J", "V", "S", "D"].map((d, i) => (
           <span key={i} aria-hidden>
             {d}
@@ -435,9 +481,9 @@ function Calendar({ flow, known, day, bucket, category, onDay, onPin }: { flow: 
 function Lines({ flow, categories, day, bucket, category, title, onClear }: { flow: Flow; categories: Categories; day: number | null; bucket: Bucket; category: string | null; title: string | null; onClear: (() => void) | null }) {
   const edit = useEditEntry();
   const list = flow.entries
-    .filter((e) => (day === null || Number(e.date.slice(8)) === day) && (bucket === "reste" || bucketOf(e) === bucket) && (!category || `${bucketOf(e)}/${getCategory(e.kind, e.category, categories).id}` === category))
+    .filter((e) => (day === null || Number(e.date.slice(8)) === day) && (isWhole(bucket) || bucketOf(e) === bucket) && (!category || `${bucketOf(e)}/${getCategory(e.kind, e.category, categories).id}` === category))
     .sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
-  const what = title ?? (bucket === "reste" ? "Les lignes" : BUCKET_LABELS[bucket]);
+  const what = title ?? (bucket === "total" ? "Les lignes" : BUCKET_LABELS[bucket]);
   return (
     <Card
       className="bl-w4 bl-lines"
@@ -455,7 +501,9 @@ function Lines({ flow, categories, day, bucket, category, title, onClear }: { fl
       <ul>
         {list.map((e) => {
           const c = getCategory(e.kind, e.category, categories);
-          const amount = signedAmount(e);
+          // Seen from everything I own, a transfer to a livret is neither won nor lost; nor is money that is not mine.
+          const moved = (bucket === "total" && e.kind === "savings" && signedAmount(e) !== 0) || (isWhole(bucket) && e.kind === "passage");
+          const amount = bucket === "cote" || (e.kind === "savings" && signedAmount(e) === 0) ? savingsDelta(e) : signedAmount(e);
           return (
             <li key={e.id}>
               <button type="button" onClick={() => edit?.(e.id)} style={hue(bucketOf(e))}>
@@ -468,7 +516,7 @@ function Lines({ flow, categories, day, bucket, category, title, onClear }: { fl
                     {dayMonth(e.date)}, {c.label.toLowerCase()}
                   </small>
                 </span>
-                <strong data-tone={amount > 0 ? "good" : undefined}>{formatSigned(amount)}</strong>
+                <strong data-tone={amount > 0 && !moved ? "good" : undefined} className={moved ? "bl-moved" : undefined}>{moved ? formatMoney(e.amount) : formatSigned(amount)}</strong>
               </button>
             </li>
           );
@@ -479,39 +527,43 @@ function Lines({ flow, categories, day, bucket, category, title, onClear }: { fl
   );
 }
 
-/** 12 months of columns; they show the chosen block, or how each month split. */
+/** 12 months of the chosen figure, above or below zero. */
 function Months({ flows, month, bucket, wide, onOpen }: { flows: Flow[]; month: string; bucket: Bucket; wide: boolean; onOpen: (month: string) => void }) {
   const [on, setOn] = useState<string | null>(null);
-  const parts: Bucket[] = bucket === "reste" ? ["reste", "cote", "plaisir", "charges"] : [bucket];
   const rows = flows.map((f) => ({ month: f.month, totals: f.totals[daysInMonth(f.month)] }));
-  const most = Math.max(...rows.map((r) => parts.reduce((n, b) => n + Math.max(r.totals[b], 0), 0)), 1);
-  const shown = rows.find((r) => r.month === (on ?? month)) ?? rows.at(-1)!;
+  const top = Math.max(...rows.map((r) => r.totals[bucket]), 0);
+  const bottom = Math.min(...rows.map((r) => r.totals[bucket]), 0);
+  const span = top - bottom || 1;
+  const zero = (-bottom / span) * 100;
+  const { month: shownMonth, totals: shown } = rows.find((r) => r.month === (on ?? month)) ?? rows.at(-1)!;
+  const sum = rows.reduce((n, r) => n + r.totals[bucket], 0);
   return (
     <Card
       className={wide ? "bl-w12" : "bl-w7"}
-      title={bucket === "reste" ? "Tes 12 derniers mois" : `${BUCKET_LABELS[bucket]}, sur 12 mois`}
+      title={bucket === "total" ? "Ton bilan, mois par mois" : `${BUCKET_LABELS[bucket]}, mois par mois`}
       aside={
-        <span className="bl-legend">
-          <b>{monthName(shown.month)}</b>
-          {parts.map((b) => (
-            <span key={b} style={hue(b)}>
-              <i /> {b === "reste" ? "reste" : BUCKET_LABELS[b].toLowerCase()} <b data-tone={shown.totals[b] < 0 ? "bad" : undefined}>{shown.totals[b] < 0 ? "−" : ""}{round(shown.totals[b])}</b>
-            </span>
-          ))}
+        <span className="bl-soft">
+          {bucket === "total" && on ? `${monthName(shownMonth)} : livrets ${formatSigned(shown.cote)}, courants ${formatSigned(shown.reste)}` : `${formatSigned(sum)} sur ${rows.length} mois`}
         </span>
       }
     >
       <div className="bl-months" onPointerLeave={() => setOn(null)}>
-        {rows.map((r) => (
-          <button key={r.month} type="button" aria-current={r.month === month ? "true" : undefined} aria-label={`Ouvrir ${monthName(r.month)}`} onPointerEnter={() => setOn(r.month)} onClick={() => onOpen(r.month)}>
-            <span>
-              {parts.map((b) => (
-                <i key={b} style={{ ...hue(b), height: `${(Math.max(r.totals[b], 0) / most) * 100}%` }} />
-              ))}
-            </span>
-            {monthShortName(r.month).replace(".", "")}
-          </button>
-        ))}
+        {rows.map((r) => {
+          const value = r.totals[bucket];
+          const height = (Math.abs(value) / span) * 100;
+          return (
+            <button key={r.month} type="button" aria-current={r.month === month ? "true" : undefined} aria-label={`Ouvrir ${monthName(r.month)} : ${formatSigned(value)}`} onPointerEnter={() => setOn(r.month)} onClick={() => onOpen(r.month)}>
+              <span style={{ ...hue(bucket, value < 0), "--zero": `${zero}%` } as CSSProperties}>
+                <i data-minus={value < 0 ? "" : undefined} style={{ bottom: `${value < 0 ? zero - height : zero}%`, height: `${height}%` }} />
+                <b style={value < 0 ? { top: `${100 - zero + height}%` } : { bottom: `${zero + height}%` }}>
+                  {value < 0 ? "−" : ""}
+                  {new Intl.NumberFormat("fr-FR").format(Math.round(Math.abs(value) / 100))}
+                </b>
+              </span>
+              {monthShortName(r.month).replace(".", "")}
+            </button>
+          );
+        })}
       </div>
     </Card>
   );

@@ -4,8 +4,8 @@ import { useActionState, useEffect, useRef, useState, type ReactNode } from "rea
 import { isTyping, playSound } from "@/components/console/sound";
 import { amountInput, MAIN_ACCOUNT, type AccountNames, type Categories, type Entry, type Kind } from "../money";
 
-const TITLES: Record<Kind, string> = { expense: "Nouvelle dépense", charge: "Nouvelle charge", income: "Nouveau revenu", savings: "Mouvement d'épargne", debt: "Nouvelle dette", transfer: "Virement interne" };
-const TABS: Record<Kind, string> = { expense: "Plaisir", charge: "Charge", savings: "Épargne", debt: "Dette", income: "Revenu", transfer: "Virement" };
+const TITLES: Record<Kind, string> = { expense: "Nouvelle dépense", charge: "Nouvelle charge", income: "Nouveau revenu", savings: "Mouvement d'épargne", debt: "Nouvelle dette", transfer: "Virement interne", passage: "Argent de passage" };
+const TABS: Record<Kind, string> = { expense: "Plaisir", charge: "Charge", savings: "Épargne", debt: "Dette", income: "Revenu", transfer: "Virement", passage: "De passage" };
 const PLACEHOLDERS: Record<Kind, string> = {
   expense: "Burger du vendredi",
   charge: "Loyer d'octobre",
@@ -13,6 +13,7 @@ const PLACEHOLDERS: Record<Kind, string> = {
   savings: "Virement livret A",
   debt: "Place de concert",
   transfer: "Vers Revolut",
+  passage: "Chèque pour le spa",
 };
 import { saveEntry } from "../server/actions";
 import { Icon } from "./icons";
@@ -115,7 +116,7 @@ export function EntryDialog({
               </button>
             </div>
 
-            <fieldset className="mn-seg !grid grid-cols-3 sm:grid-cols-6">
+            <fieldset className="mn-seg !grid grid-cols-4">
               <legend className="sr-only">Type</legend>
               {(Object.keys(TABS) as Kind[]).map((k) => (
                 <label key={k}>
@@ -146,6 +147,12 @@ export function EntryDialog({
                   ))}
                 </datalist>
               </label>
+            )}
+
+            {kind === "passage" && (
+              <p className="mn-inset px-4 py-3 text-sm">
+                De l&apos;argent qui n&apos;est pas à toi : le solde du compte bouge, ton bilan non. Note « Reçu d&apos;avance » quand il arrive, puis « Payé avec » quand il repart.
+              </p>
             )}
 
             {kind === "transfer" && <input type="hidden" name="category" value="virement" />}

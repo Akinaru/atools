@@ -10,9 +10,11 @@ export type Cents = number;
  * interest it earned ("interets", the current account does not move)
  * debt: money owed between me and a `person` (categories below).
  * transfer: money moved between two of my current accounts (`account` to `to`): neither spent nor earned.
+ * passage: money that is not mine and only goes through (paid in advance by someone, spent for them later): the
+ * account moves, no total counts it.
  * Every line but a transfer happens on one current account, `account` (absent = the main one, MAIN_ACCOUNT).
  */
-export type Kind = "income" | "expense" | "charge" | "savings" | "debt" | "transfer";
+export type Kind = "income" | "expense" | "charge" | "savings" | "debt" | "transfer" | "passage";
 
 export const KIND_LABELS: Record<Kind, string> = {
   income: "Revenu",
@@ -21,6 +23,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   savings: "Épargne",
   debt: "Dette",
   transfer: "Virement interne",
+  passage: "De passage",
 };
 
 export type Entry = {
@@ -222,6 +225,10 @@ export const CATEGORIES: Categories = {
     { id: "recu", label: "On me rembourse", emoji: "📥" },
   ],
   transfer: [{ id: "virement", label: "Entre mes comptes", emoji: "🔁" }],
+  passage: [
+    { id: "recu", label: "Reçu d'avance", emoji: "📨" },
+    { id: "paye", label: "Payé avec", emoji: "📤" },
+  ],
 };
 
 type Movement = Pick<Entry, "kind" | "amount" | "category">;
@@ -233,6 +240,7 @@ type Movement = Pick<Entry, "kind" | "amount" | "category">;
 export function signedAmount(entry: Movement): Cents {
   if (entry.kind === "income") return entry.amount;
   if (entry.kind === "transfer") return 0;
+  if (entry.kind === "passage") return entry.category === "recu" ? entry.amount : -entry.amount;
   if (entry.kind === "savings") return entry.category === "retrait" ? entry.amount : entry.category === "depot" ? -entry.amount : 0;
   if (entry.kind === "debt") return entry.category === "dette" ? 0 : entry.category === "recu" ? entry.amount : -entry.amount;
   return -entry.amount;

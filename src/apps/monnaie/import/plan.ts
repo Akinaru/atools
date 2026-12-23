@@ -46,7 +46,7 @@ export function historyOf(entries: Entry[], account: string): Map<string, Histor
   const history = new Map<string, HistoryHit & { date: string; same: boolean }>();
   for (const e of entries) {
     // An income or spending of another account that went through this one is not what this label means here.
-    if (e.kind === "savings" || (e.category === "autre" && e.kind !== "debt") || e.pocketImportId?.endsWith(":via")) continue;
+    if (e.kind === "savings" || e.kind === "passage" || (e.category === "autre" && e.kind !== "debt") || e.pocketImportId?.endsWith(":via")) continue;
     const key = e.bankLabel ?? normalizeBankLabel(e.label);
     const same = e.kind === "transfer" ? accountOf(e) === account || e.to === account : accountOf(e) === account;
     const known = history.get(key);
