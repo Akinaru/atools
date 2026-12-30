@@ -26,7 +26,9 @@ export function BlocsView({ ledger, month, today }: { ledger: Ledger; month: str
   const dates = [shiftMonth(months[0], -1), ...months].map((m) => (m === current ? today : lastDay(m)));
   const accounts = levelsAt(ledger, dates, today)
     .filter((l) => !l.closed)
-    .map(({ id, name, emoji, type, tracked, values, passing }) => ({
+    .map(({ id, name, emoji, type, tracked, values, passing }) => {
+      const late = dates.map((date) => (type === "courant" ? notBookedYet(ledger.entries, id, date) : 0));
+      return {
       id,
       name,
       emoji,
@@ -35,8 +37,10 @@ export function BlocsView({ ledger, month, today }: { ledger: Ledger; month: str
       tracked,
       values,
       // The month follows the day I paid: so do the changes, not the day the bank booked it.
-      mine: values.map((v, i) => (v ?? 0) - passing[i] + (type === "courant" ? notBookedYet(ledger.entries, id, dates[i]) : 0)),
-    }));
+      mine: values.map((v, i) => (v ?? 0) - passing[i] + late[i]),
+      late,
+      };
+    });
   const tracked = ledger.savingsAccounts
     .filter((a) => a.tracked)
     .map((a) => ({ id: a.id, name: a.name, emoji: a.emoji, points: valuationSteps(ledger, a.id).map(({ valuation, change }) => ({ date: valuation.date, value: valuation.value, change })) }));

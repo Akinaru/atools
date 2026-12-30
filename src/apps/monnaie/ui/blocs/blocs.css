@@ -76,6 +76,16 @@ button.bl-tile:active { transform: scale(0.985); }
 .bl-choice label { display: flex; align-items: center; gap: 0.625rem; padding: 0.625rem; border-radius: 0.75rem; color: var(--mn-text); font-size: 0.9375rem; font-weight: 550; white-space: nowrap; cursor: pointer; }
 .bl-choice label:hover { background: var(--mn-hover); }
 .bl-choice input { width: 1.125rem; height: 1.125rem; }
+/* Hovering a balance (or reaching its tile with the keyboard): where it comes from. */
+.bl-counted:hover, .bl-counted:focus-within { z-index: 30; }
+.bl-solde { text-decoration: underline dotted; text-underline-offset: 0.25em; }
+.bl-origin { position: absolute; top: calc(100% - 0.75rem); left: 0.75rem; z-index: 40; display: none; gap: 0.5rem; width: 19rem; padding: 0.875rem 1rem; color: var(--mn-body); font-size: 0.875rem; font-weight: 500; white-space: normal; cursor: default; }
+.bl-solde:hover .bl-origin, .bl-tile:focus-visible .bl-origin { display: grid; grid-template-columns: minmax(0, 1fr); }
+.bl-origin > span { display: flex; justify-content: space-between; gap: 1rem; }
+.bl-origin b { font-weight: 620; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bl-origin b:not([data-tone]) { color: var(--mn-text); }
+.bl-origin > span:last-of-type { padding-top: 0.5rem; border-top: 1px solid var(--mn-line); }
+.bl-origin small { color: var(--mn-muted); font-size: 0.8125rem; line-height: 1.35; }
 /* Then why: smaller, on cards. */
 .bl-why { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.625rem; margin: 0.625rem 0; }
 .bl-why button { display: grid; grid-template-columns: 1fr auto; gap: 0.125rem 0.75rem; align-items: baseline; padding: 0.875rem 1.375rem; border-radius: 1.375rem; background: var(--mn-panel); text-align: left; cursor: pointer; transition: background 0.15s; }
@@ -236,6 +246,8 @@ button.bl-tile:active { transform: scale(0.985); }
   .bl-sum .bl-tile strong { font-size: 1.4375rem; }
   .bl-choice { top: 0.375rem; right: 0.375rem; }
   .bl-counted:not(:last-child) fieldset { right: -5rem; }
+  .bl-origin { left: 0; width: 17rem; }
+  .bl-counted:last-child .bl-origin { left: auto; right: 0; }
   .bl-why { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0 0 0.5rem; } .bl-why button { padding: 0.75rem 1rem; }
   .bl-why button:first-child:nth-last-child(3) { grid-column: 1 / -1; }
   .bl-months b { font-size: 0.625rem; }

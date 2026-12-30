@@ -37,7 +37,7 @@ const isWhole = (bucket: Bucket) => bucket === "total" || bucket === "reste";
 const isSameMonth = (month: string, date: string) => date.startsWith(month);
 const spentAt = (f: Flow, d: number) => f.totals[d].plaisir + f.totals[d].charges;
 
-type Account = { id: string; name: string; emoji: string; type: "courant" | "livret"; /** Can be counted in the month. */ countable: boolean; tracked?: boolean; /** End of the month before the first one shown, then of each month. */ values: (Cents | null)[]; /** The same without the money that is not mine, each payment on the day I paid: what the changes come from. */ mine: Cents[] };
+type Account = { id: string; name: string; emoji: string; type: "courant" | "livret"; /** Can be counted in the month. */ countable: boolean; tracked?: boolean; /** End of the month before the first one shown, then of each month. */ values: (Cents | null)[]; /** The same without the money that is not mine, each payment on the day I paid: what the changes come from. */ mine: Cents[]; /** Paid but not debited yet at those dates (negative). */ late: Cents[] };
 type Tracked = { id: string; name: string; emoji: string; points: { date: string; value: Cents; change: Cents }[] };
 
 export function Blocs({
@@ -359,7 +359,7 @@ function Tiles({ accounts, counted, onCount, at, budget, flow, past, day, now, o
     const balance = at === null || !on.length ? null : on.reduce((n, a) => n + (a.values[at] ?? 0), 0);
     return {
       name: on.length === 1 ? on[0].name : BUCKET_LABELS[type === "livret" ? "cote" : "reste"],
-      solde: balance !== null && <>, solde : <b data-tone={balance < 0 ? "bad" : undefined}>{formatMoney(balance)}</b></>,
+      solde: balance !== null && <>, <Solde accounts={on} at={at!} month={flow.month} open={open} /></>,
       choice: <CountChoice options={options} counted={counted} onCount={onCount} label={type === "livret" ? "Livrets comptés" : "Comptes courants comptés"} />,
     };
   };
@@ -409,6 +409,31 @@ function Tiles({ accounts, counted, onCount, at, budget, flow, past, day, now, o
         ))}
       </div>
     </div>
+  );
+}
+
+/** The balance of a tile; hovered, how it got there since the end of the month before. */
+function Solde({ accounts, at, month, open }: { accounts: Account[]; at: number; month: string; open: boolean }) {
+  const sum = (read: (a: Account) => Cents) => accounts.reduce((n, a) => n + read(a), 0);
+  const bank = (i: number) => sum((a) => a.values[i] ?? 0);
+  const late = (i: number) => sum((a) => a.late[i]);
+  const before = bank(at - 1) + late(at - 1);
+  const change = sum((a) => a.mine[at] - a.mine[at - 1]);
+  const passing = bank(at) + late(at) - before - change;
+  const previous = monthName(shiftMonth(month, -1));
+  const money = (value: Cents) => <b data-tone={value < 0 ? "bad" : undefined}>{formatMoney(value)}</b>;
+  return (
+    <span className="bl-solde">
+      solde : {money(bank(at))}
+      <span className="bl-origin mn-popover">
+        <span>Fin {previous} {money(before)}</span>
+        <span>En {monthName(month)} <b>{formatSigned(change)}</b></span>
+        {passing !== 0 && <span>De passage, pas à toi <b>{formatSigned(passing)}</b></span>}
+        {late(at) !== 0 && <span>Payé, débité le mois d&apos;après <b>{formatSigned(-late(at))}</b></span>}
+        <span>{open ? "Aujourd'hui" : `Fin ${monthName(month)}`} {money(bank(at))}</span>
+        {late(at - 1) !== 0 && <small>Fin {previous}, ta banque affichait {formatMoney(bank(at - 1))} : {formatMoney(Math.abs(late(at - 1)))} d&apos;achats n&apos;étaient pas encore débités.</small>}
+      </span>
+    </span>
   );
 }
 
