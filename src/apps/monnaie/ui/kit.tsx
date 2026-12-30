@@ -28,16 +28,17 @@ export function PanelTitle({ children, aside }: { children: ReactNode; aside?: R
 }
 
 /** A block of money, as wide as what it weighs among its neighbours (put them in <Tiles>). */
-export function Tile({ use, label, aside, value, children, weight, lead = false }: { /** Its colour; none for an account. */ use?: "reste" | "cote" | "plaisir" | "charges"; label: ReactNode; aside?: ReactNode; value: ReactNode; children?: ReactNode; weight: number; lead?: boolean }) {
+export function Tile({ use, label, aside, value, children, weight, lead = false, onClick }: { /** Its colour; none for an account. */ use?: "reste" | "cote" | "plaisir" | "charges"; label: ReactNode; aside?: ReactNode; value: ReactNode; children?: ReactNode; weight: number; lead?: boolean; /** Makes it a button. */ onClick?: () => void }) {
+  const Box = onClick ? "button" : "div";
   return (
-    <div className="bl-tile" data-lead={lead ? "" : undefined} data-plain={use ? undefined : ""} style={{ "--tile": `var(--t-${use})`, flexGrow: Math.max(weight, 1) } as CSSProperties}>
+    <Box type={onClick && "button"} onClick={onClick} className="bl-tile" data-lead={lead ? "" : undefined} data-plain={use ? undefined : ""} style={{ "--tile": `var(--t-${use})`, flexGrow: Math.max(weight, 1) } as CSSProperties}>
       <span className="bl-tile-name">
         {label}
         {aside && <em>{aside}</em>}
       </span>
       <strong>{value}</strong>
       <span className="bl-tile-gap">{children}</span>
-    </div>
+    </Box>
   );
 }
 

@@ -1,8 +1,9 @@
 import { categoryYear, dailySpending, detectRecurring } from "../insights";
-import { accountLevels, accountNamesOf, categoriesOf, personalLedger, formatMoney, monthShortName, formatSigned, KIND_LABELS, monthName, yearStats, type Ledger } from "../money";
+import { accountLevels, accountNamesOf, categoriesOf, heldForOthers, personalLedger, formatMoney, monthShortName, formatSigned, signedAmount, KIND_LABELS, monthName, yearStats, type Ledger } from "../money";
 import { showYear } from "../server/actions";
 import { Panel, PanelTitle, Tag, Tile, Tiles } from "./kit";
 import { EntryEditor } from "./EntryEditor";
+import { KeptTile } from "./KeptTile";
 import { AnimatedMoney } from "./motion";
 import { ViewNav } from "./ViewNav";
 import { AccountLevelsChart, CategoryExplorer, SpendingCalendar, YearFlowChart, type YearMonth } from "./YearCharts";
@@ -26,6 +27,8 @@ export function YearView({ ledger, year, today }: { ledger: Ledger; year: number
   const savingsRate = stats.income > 0 ? Math.round((stats.saved / stats.income) * 100) : null;
   const share = (value: number) => stats.income > 0 && `${Math.round((value / stats.income) * 100)} %`;
   const round = (cents: number) => `${Math.round(cents / 100)} €`;
+  const people = new Map<string, number>();
+  for (const e of mine.entries) if (e.kind === "debt" && e.date.startsWith(`${year}-`)) people.set(e.person ?? "?", (people.get(e.person ?? "?") ?? 0) + signedAmount(e));
   // The December before, then the 12 months: the level at the start of the year, then at the end of each month.
   const levelMonths = [`${year - 1}-12`, ...stats.months.map((m) => m.month)];
   const months: YearMonth[] = stats.months.map((m) => ({
@@ -57,9 +60,24 @@ export function YearView({ ledger, year, today }: { ledger: Ledger; year: number
       }
     >
       <Tiles>
-        <Tile use="reste" lead weight={stats.kept} label={stats.kept < 0 ? "Sorti en trop" : "Gardé"} aside={savingsRate !== null && `${savingsRate} % mis de côté`} value={<AnimatedMoney value={stats.kept} />}>
+        <KeptTile
+          year={year}
+          aside={savingsRate !== null && `${savingsRate} % mis de côté`}
+          details={{
+            income: stats.income,
+            charges: stats.charges,
+            spent: stats.spent,
+            debtFlow: stats.months.reduce((n, m) => n + m.debtFlow, 0),
+            kept: stats.kept,
+            saved: stats.saved,
+            left: stats.left,
+            people: [...people].map(([person, flow]) => ({ person, flow })).filter((p) => p.flow).sort((a, b) => Math.abs(b.flow) - Math.abs(a.flow)),
+            held: heldForOthers(mine.entries.filter((e) => e.date <= `${year}-12-31`)),
+            months: active.map((m) => ({ month: m.month, kept: m.kept })),
+          }}
+        >
           {formatSigned(averageKept)} par mois{bestKept && `, record en ${monthName(bestKept.month)}`}
-        </Tile>
+        </KeptTile>
         <Tile use="plaisir" weight={stats.spent} label="Plaisir" aside={share(stats.spent)} value={<AnimatedMoney value={stats.spent} />}>
           {round(averageSpent)} par mois{overBudget > 0 ? `, budget dépassé ${overBudget} fois` : worst ? `, pic en ${monthName(worst.month)}` : ""}
         </Tile>
