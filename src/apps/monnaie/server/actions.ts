@@ -31,6 +31,7 @@ import {
   deleteRule,
   recategorizeLabel,
   saveCategoryBudgets,
+  saveCounted,
   applyImport,
   type ImportResult,
   deleteRecurring,
@@ -335,6 +336,13 @@ async function remember(name: string, value: string | null) {
 /** Shows another month in place (null: the current month). */
 export async function showMonth(month: string | null) {
   await remember(VIEW_COOKIES.month, month && MONTH_PATTERN.test(month) ? month : null);
+  refresh();
+}
+
+/** The accounts and livrets the month page counts. */
+export async function chooseCounted(ids: string[]) {
+  if (!Array.isArray(ids)) return;
+  await saveCounted(ids);
   refresh();
 }
 

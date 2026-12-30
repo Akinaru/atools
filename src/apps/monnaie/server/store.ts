@@ -19,6 +19,7 @@ import {
   type Ledger,
   type CurrentAccount,
   accountOf,
+  countableAccounts,
   currentAccounts,
   MAIN_ACCOUNT,
   type Recurring,
@@ -66,6 +67,7 @@ export async function readLedger(): Promise<Ledger> {
         monthlyBudget: data.settings?.monthlyBudget ?? EMPTY_LEDGER.settings.monthlyBudget,
         savingsStart: data.settings?.savingsStart ?? EMPTY_LEDGER.settings.savingsStart,
       },
+      counted: Array.isArray(data.counted) ? data.counted : null,
     };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return structuredClone(EMPTY_LEDGER);
@@ -408,6 +410,15 @@ export function saveSettings(settings: Settings): Promise<void> {
   }
   return update((ledger) => {
     ledger.settings = settings;
+  });
+}
+
+/** Chooses the accounts and livrets the month page counts. */
+export function saveCounted(ids: string[]): Promise<void> {
+  return update((ledger) => {
+    const chosen = countableAccounts(ledger).filter((id) => ids.includes(id));
+    if (!chosen.length) throw new LedgerError("Garde au moins un compte.");
+    ledger.counted = chosen;
   });
 }
 

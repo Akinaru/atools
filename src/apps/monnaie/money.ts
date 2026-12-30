@@ -153,6 +153,8 @@ export type Ledger = {
   /** Monthly budget per plaisir category id (cents); absent = no budget. */
   categoryBudgets: Record<string, Cents>;
   settings: Settings;
+  /** Current accounts and livrets the month page counts, chosen there; null = all of them (see countedAccounts). */
+  counted: string[] | null;
 };
 
 export const EMPTY_LEDGER: Ledger = {
@@ -167,6 +169,7 @@ export const EMPTY_LEDGER: Ledger = {
   customCategories: [],
   categoryBudgets: {},
   settings: { monthlyBudget: 0, savingsStart: 0 },
+  counted: null,
 };
 
 export type Category = { id: string; label: string; emoji: string };
@@ -354,6 +357,26 @@ export function savingsAccountBalances(ledger: SavingsData, date = END_OF_TIME):
 /** Everything in the livrets at the end of `date`, what they held before their first lines included. */
 export const savingsBalance = (ledger: SavingsData & Pick<Ledger, "settings">, date = END_OF_TIME): Cents =>
   [...savingsAccountBalances(ledger, date).values()].reduce((n, b) => n + b, ledger.settings.savingsStart);
+
+/** What the month page can count: my own current accounts, and the livrets that follow their lines. */
+export const countableAccounts = (ledger: Pick<Ledger, "accounts" | "savingsAccounts">): string[] => [
+  ...currentAccounts(ledger).filter((a) => a.personal).map((a) => a.id),
+  ...ledger.savingsAccounts.filter((a) => !a.tracked).map((a) => a.id),
+];
+
+/** What it does count: the accounts chosen that still exist, or all of them. */
+export function countedAccounts(ledger: Pick<Ledger, "accounts" | "savingsAccounts" | "counted">): string[] {
+  const all = countableAccounts(ledger);
+  const chosen = all.filter((id) => ledger.counted?.includes(id));
+  return chosen.length ? chosen : all;
+}
+
+/**
+ * What an account's balance at the end of `date` misses because the bank books later than I pay: a card payment of the
+ * 30th debited on the 2nd is negative here on the 30th. Money that is not mine is left out.
+ */
+export const notBookedYet = (entries: Entry[], accountId: string, date: string): Cents =>
+  entries.reduce((n, e) => (e.kind === "passage" || e.passing ? n : n + (Number(e.date <= date) - Number(balanceDate(e) <= date)) * accountFlow(e, accountId)), 0);
 
 /** The lines of the personal accounts only (a business account is left out of the stats). */
 export function personalLedger<T extends Pick<Ledger, "entries" | "accounts">>(ledger: T): T {

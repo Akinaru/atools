@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
-import { accountFlow, dayMonth, daysInMonth, formatMoney, formatSigned, getCategory, heldForOthers, MAIN_ACCOUNT, monthName, monthOf, monthShortName, passingDelta, savingsDelta, shiftMonth, signedAmount, type AccountNames, type Categories, type Cents, type DebtBalance, type Entry } from "../../money";
+import { useEffect, useEffectEvent, useMemo, useOptimistic, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
+import { accountFlow, dayMonth, daysInMonth, formatMoney, formatSigned, getCategory, heldForOthers, MAIN_ACCOUNT, monthName, monthOf, monthShortName, passingDelta, shiftMonth, signedAmount, type AccountNames, type Categories, type Cents, type DebtBalance, type Entry } from "../../money";
 import { isTyping } from "@/components/console/sound";
-import { addRecurringToMonth, showMonth } from "../../server/actions";
+import { addRecurringToMonth, chooseCounted, showMonth } from "../../server/actions";
 import { EntryDialog } from "../EntryDialog";
 import { EntryEditor, useEditEntry } from "../EntryEditor";
 import { ValuationForm } from "../forms";
 import { Icon } from "../icons";
 import { ActionButton, AnimatedMoney, useBusy } from "../motion";
 import { ValuationChart } from "../ValuationChart";
-import { averageAt, BUCKET_LABELS, bucketOf, monthFlow, previousMonths, type Bucket, type Flow } from "./flow";
+import { averageAt, BUCKET_LABELS, bucketOf, isIn, monthFlow, partsOf, previousMonths, type Bucket, type Counted, type Flow } from "./flow";
 import { MonthChart } from "./MonthChart";
 import { Search } from "./Search";
 import { ThemeButton } from "./theme";
@@ -29,7 +29,7 @@ const whole = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR
 const round = (cents: Cents) => whole.format(Math.abs(cents) / 100);
 /** The balance is green or red; what is on the accounts or came in has no colour of its own. */
 const hue = (bucket: Bucket, minus = false) => {
-  const ink = bucket === "total" ? "reste" : bucket === "reste" || bucket === "entre" || bucket === "passage" ? "neutre" : bucket;
+  const ink = bucket === "total" ? "reste" : bucket === "reste" || bucket === "entre" || bucket === "autres" || bucket === "passage" ? "neutre" : bucket;
   return { "--hue": bucket === "total" && minus ? "var(--mn-red)" : `var(--b-${ink})`, "--tile": bucket === "total" && minus ? "var(--t-moins)" : `var(--t-${ink})` } as CSSProperties;
 };
 /** The views that take every line in. */
@@ -37,7 +37,7 @@ const isWhole = (bucket: Bucket) => bucket === "total" || bucket === "reste";
 const isSameMonth = (month: string, date: string) => date.startsWith(month);
 const spentAt = (f: Flow, d: number) => f.totals[d].plaisir + f.totals[d].charges;
 
-type Account = { id: string; name: string; emoji: string; tracked?: boolean; /** End of the month before the first one shown, then of each month. */ values: (Cents | null)[]; /** The part of each value that is not mine. */ passing: Cents[] };
+type Account = { id: string; name: string; emoji: string; type: "courant" | "livret"; /** Can be counted in the month. */ countable: boolean; tracked?: boolean; /** End of the month before the first one shown, then of each month. */ values: (Cents | null)[]; /** The same without the money that is not mine, each payment on the day I paid: what the changes come from. */ mine: Cents[] };
 type Tracked = { id: string; name: string; emoji: string; points: { date: string; value: Cents; change: Cents }[] };
 
 export function Blocs({
@@ -49,6 +49,7 @@ export function Blocs({
   categories,
   names,
   accounts,
+  counted: saved,
   tracked,
   checkpoint,
   budget,
@@ -65,6 +66,8 @@ export function Blocs({
   categories: Categories;
   names: AccountNames;
   accounts: Account[];
+  /** Ids of the accounts and livrets the month counts. */
+  counted: string[];
   tracked: Tracked[];
   checkpoint: string | null;
   /** Plaisir ceiling of a month, 0 without one. */
@@ -85,11 +88,18 @@ export function Blocs({
   const page = useRef<HTMLDivElement>(null);
   const [moving, startTransition] = useTransition();
   useBusy(moving);
+  const [chosen, setChosen] = useOptimistic(saved);
+  const counted = useMemo(() => new Set(chosen), [chosen]);
+  const count = (ids: string[]) =>
+    startTransition(async () => {
+      setChosen(ids);
+      await chooseCounted(ids);
+    });
 
   const flows = useMemo(() => {
     const all = entries.map((e) => monthOf(e.date));
-    return new Map([...new Set([...all, ...months])].map((m) => [m, monthFlow(entries, m, categories)]));
-  }, [entries, months, categories]);
+    return new Map([...new Set([...all, ...months])].map((m) => [m, monthFlow(entries, m, categories, counted)]));
+  }, [entries, months, categories, counted]);
   const { flow, isCurrent, known, past, usualRest } = useMemo(() => {
     const flow = flows.get(month)!;
     const isCurrent = today.startsWith(month);
@@ -136,7 +146,7 @@ export function Blocs({
     setEnd(null);
     setCategory(null);
     setPeek(null);
-    if ((bucket === "dette" || bucket === "passage") && !flows.get(to)!.totals.at(-1)![bucket]) setBucket("total");
+    if ((bucket === "dette" || bucket === "autres" || bucket === "passage") && !flows.get(to)!.totals.at(-1)![bucket]) setBucket("total");
   };
 
   const onArrow = useEffectEvent((event: KeyboardEvent) => {
@@ -239,7 +249,7 @@ export function Blocs({
             </div>
           )}
 
-          <Tiles budget={budget} flow={flow} past={past} day={day} now={now} open={isCurrent} bucket={bucket} live={hover !== null} onChoose={choose} />
+          <Tiles accounts={accounts} counted={counted} onCount={count} at={day === known ? index + 1 : null} budget={budget} flow={flow} past={past} day={day} now={now} open={isCurrent} bucket={bucket} live={hover !== null} onChoose={choose} />
 
           {isCurrent && waiting.list.length > 0 && (
             <div className="bl-notice">
@@ -304,7 +314,7 @@ export function Blocs({
 
             <CategoryCard budgets={budgets} flow={flow} past={past} day={day} bucket={bucket} selected={category} onPeek={setPeek} onSelect={(id) => setCategory(id === category ? null : id)} />
             <Calendar flow={flow} known={known} day={day} bucket={chartBucket} category={shownCategory} onDay={setHover} onPin={(d) => setPin(d === pin || d === known ? null : d)} />
-            <Lines waiting={onlyWaiting ? waiting.list : null} flow={flow} categories={categories} day={pin} bucket={bucket} category={category} title={label && category ? label : null} onClear={filtered ? () => { choose("total"); setPin(null); } : null} />
+            <Lines counted={counted} waiting={onlyWaiting ? waiting.list : null} flow={flow} categories={categories} day={pin} bucket={bucket} category={category} title={label && category ? label : null} onClear={filtered ? () => { choose("total"); setPin(null); } : null} />
 
             <Months flows={months.map((m) => flows.get(m)!)} month={month} bucket={bucket} wide={tracked.length === 0} onOpen={(m) => { goTo(m); page.current?.scrollIntoView({ behavior: "smooth" }); }} />
             {tracked.map((t) => (
@@ -333,16 +343,28 @@ function Card({ title, aside, children, className = "", style }: { title: ReactN
  * First how the month ends, livrets and current accounts together, and where that money is; then, smaller, why.
  * The chosen one drives the rest of the page.
  */
-function Tiles({ budget, flow, past, day, now, open, bucket, live, onChoose }: { budget: Cents; flow: Flow; past: Flow[]; day: number; now: Flow["totals"][number]; open: boolean; bucket: Bucket; live: boolean; onChoose: (bucket: Bucket) => void }) {
+function Tiles({ accounts, counted, onCount, at, budget, flow, past, day, now, open, bucket, live, onChoose }: { accounts: Account[]; counted: Counted; onCount: (ids: string[]) => void; /** Index of the balances at the end of what is shown, null for an earlier day. */ at: number | null; budget: Cents; flow: Flow; past: Flow[]; day: number; now: Flow["totals"][number]; open: boolean; bucket: Bucket; live: boolean; onChoose: (bucket: Bucket) => void }) {
   const usual = (b: Bucket) => averageAt(past, day, (f, d) => f.totals[d][b]);
   const money = (value: Cents) => (live ? formatSigned(value) : <AnimatedMoney value={value} duration={450} signed />);
   const tab = (b: Bucket) => ({ type: "button" as const, role: "tab", "aria-selected": b === bucket, onClick: () => onChoose(b) });
   const minus = now.total < 0;
-  const why = (["entre", "charges", "plaisir", "dette"] as const).filter((b) => b !== "dette" || flow.totals.at(-1)!.dette !== 0);
+  const why = (["entre", "charges", "plaisir", "dette", "autres"] as const).filter((b) => (b !== "dette" && b !== "autres") || flow.totals.at(-1)![b] !== 0);
   const versus = (b: Bucket) => {
     const gap = Math.abs(now[b]) - Math.abs(usual(b));
-    return !past.length || b === "dette" ? "" : Math.abs(gap) < 500 ? "comme d'habitude" : `${round(gap)} de ${gap > 0 ? "plus" : "moins"} que d'habitude`;
+    return b === "autres" ? "virements avec ceux que tu ne comptes pas" : !past.length || b === "dette" ? "" : Math.abs(gap) < 500 ? "comme d'habitude" : `${round(gap)} de ${gap > 0 ? "plus" : "moins"} que d'habitude`;
   };
+  const side = (type: Account["type"]) => {
+    const options = accounts.filter((a) => a.type === type && a.countable);
+    const on = options.filter((a) => counted.has(a.id));
+    const balance = at === null || !on.length ? null : on.reduce((n, a) => n + (a.values[at] ?? 0), 0);
+    return {
+      name: on.length === 1 ? on[0].name : BUCKET_LABELS[type === "livret" ? "cote" : "reste"],
+      solde: balance !== null && <>, solde : <b data-tone={balance < 0 ? "bad" : undefined}>{formatMoney(balance)}</b></>,
+      choice: <CountChoice options={options} counted={counted} onCount={onCount} label={type === "livret" ? "Livrets comptés" : "Comptes courants comptés"} />,
+    };
+  };
+  const livrets = side("livret");
+  const courants = side("courant");
   return (
     <div role="tablist" aria-label="L'argent du mois">
       <div className="bl-sum">
@@ -356,17 +378,23 @@ function Tiles({ budget, flow, past, day, now, open, bucket, live, onChoose }: {
           <span className="bl-tile-gap">{past.length > 0 && `D'habitude${open ? " à cette date" : ""} : ${formatSigned(usual("total"))}`}</span>
         </button>
         <span aria-hidden>=</span>
+        <div className="bl-counted">
         <button {...tab("cote")} className="bl-tile" style={hue("cote")}>
-          <span className="bl-tile-name">{BUCKET_LABELS.cote}</span>
+          <span className="bl-tile-name">{livrets.name}</span>
           <strong>{money(now.cote)}</strong>
-          <span className="bl-tile-gap">{now.cote > 0 ? "mis de côté" : now.cote < 0 ? "repris sur tes livrets" : "rien versé"}</span>
+          <span className="bl-tile-gap">{now.cote > 0 ? "mis de côté" : now.cote < 0 ? "repris" : "rien versé"}{livrets.solde}</span>
         </button>
+        {livrets.choice}
+        </div>
         <span aria-hidden>+</span>
+        <div className="bl-counted">
         <button {...tab("reste")} className="bl-tile" data-plain="" style={hue("reste")}>
-          <span className="bl-tile-name">{BUCKET_LABELS.reste}</span>
+          <span className="bl-tile-name">{courants.name}</span>
           <strong data-tone={now.reste < 0 ? "bad" : undefined}>{money(now.reste)}</strong>
-          <span className="bl-tile-gap">{now.reste < 0 ? "en moins dessus" : "en plus dessus"}</span>
+          <span className="bl-tile-gap">{now.reste < 0 ? "en moins" : "en plus"} sur le mois{courants.solde}</span>
         </button>
+        {courants.choice}
+        </div>
       </div>
       <div className="bl-why">
         {why.map((b) => (
@@ -375,7 +403,7 @@ function Tiles({ budget, flow, past, day, now, open, bucket, live, onChoose }: {
               <i aria-hidden />
               {BUCKET_LABELS[b]}
             </span>
-            <b>{money(b === "entre" || b === "dette" ? now[b] : -now[b])}</b>
+            <b>{money(b === "entre" || b === "dette" || b === "autres" ? now[b] : -now[b])}</b>
             <small>{b === "plaisir" && budget > 0 ? (now.plaisir > budget ? `budget dépassé de ${round(now.plaisir - budget)}` : `encore ${round(budget - now.plaisir)} sur ${round(budget)}`) : versus(b)}</small>
           </button>
         ))}
@@ -384,11 +412,60 @@ function Tiles({ budget, flow, past, day, now, open, bucket, live, onChoose }: {
   );
 }
 
+/** The button on a tile that chooses which accounts it adds up. At least one account stays counted overall. */
+function CountChoice({ options, counted, onCount, label }: { options: Account[]; counted: Counted; onCount: (ids: string[]) => void; label: string }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Before the page's own Escape (filters, back).
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setOpen(false);
+      root.current?.querySelector("button")?.focus();
+    };
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+  return (
+    <div ref={root} className="bl-choice">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label} title={label}>
+        <Icon name="reglages" size={18} />
+      </button>
+      {open && (
+        <fieldset className="mn-popover">
+          <legend className="sr-only">{label}</legend>
+          {options.map((a) => (
+            <label key={a.id}>
+              <input
+                type="checkbox"
+                checked={counted.has(a.id)}
+                disabled={counted.size === 1 && counted.has(a.id)}
+                onChange={(event) => onCount(event.target.checked ? [...counted, a.id] : [...counted].filter((id) => id !== a.id))}
+              />
+              <span aria-hidden>{a.emoji}</span>
+              {a.name}
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
 function Accounts({ accounts, index, months, checkpoint, isCurrent }: { accounts: Account[]; index: number; months: string[]; checkpoint: string | null; isCurrent: boolean }) {
   const [on, setOn] = useState<string | null>(null);
   // Balances are the real ones; their changes leave out the money that is not mine.
-  const mine = (a: Account, i: number) => (a.values[i] ?? 0) - a.passing[i];
-  const rows = accounts.map((a) => ({ ...a, value: a.values[index] ?? 0, change: mine(a, index) - mine(a, index - 1) })).sort((a, b) => Number(!!a.tracked) - Number(!!b.tracked) || b.value - a.value);
+  const rows = accounts.map((a) => ({ ...a, value: a.values[index] ?? 0, change: a.mine[index] - a.mine[index - 1] })).sort((a, b) => Number(!!a.tracked) - Number(!!b.tracked) || b.value - a.value);
   const totals = accounts[0]?.values.map((_, i) => accounts.reduce((n, a) => n + (a.values[i] ?? 0), 0)) ?? [];
   const shown = rows.find((a) => a.id === on);
   const line = shown ? shown.values.map((v) => v ?? 0) : totals;
@@ -509,10 +586,10 @@ function Calendar({ flow, known, day, bucket, category, onDay, onPin }: { flow: 
   );
 }
 
-function Lines({ waiting, flow, categories, day, bucket, category, title, onClear }: { /** Shown instead of the month's lines. */ waiting: Entry[] | null; flow: Flow; categories: Categories; day: number | null; bucket: Bucket; category: string | null; title: string | null; onClear: (() => void) | null }) {
+function Lines({ counted, waiting, flow, categories, day, bucket, category, title, onClear }: { counted: Counted; /** Shown instead of the month's lines. */ waiting: Entry[] | null; flow: Flow; categories: Categories; day: number | null; bucket: Bucket; category: string | null; title: string | null; onClear: (() => void) | null }) {
   const edit = useEditEntry();
   const list = (waiting ?? flow.entries)
-    .filter((e) => waiting || ((day === null || Number(e.date.slice(8)) === day) && (isWhole(bucket) || bucketOf(e) === bucket) && (!category || `${bucketOf(e)}/${getCategory(e.kind, e.category, categories).id}` === category)))
+    .filter((e) => waiting || ((day === null || Number(e.date.slice(8)) === day) && isIn(e, bucket, counted) && (!category || `${bucketOf(e)}/${getCategory(e.kind, e.category, categories).id}` === category)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
   const what = waiting ? "En cours à la banque" : title ?? (bucket === "total" ? "Les lignes" : BUCKET_LABELS[bucket]);
   return (
@@ -532,9 +609,10 @@ function Lines({ waiting, flow, categories, day, bucket, category, title, onClea
       <ul>
         {list.map((e) => {
           const c = getCategory(e.kind, e.category, categories);
-          // Seen from everything I own, a transfer to a livret is neither won nor lost; nor is money that is not mine, wherever it goes.
-          const moved = e.passing || (bucket === "total" && e.kind === "savings" && signedAmount(e) !== 0) || (isWhole(bucket) && e.kind === "passage");
-          const amount = bucket === "cote" || (e.kind === "savings" && signedAmount(e) === 0) ? savingsDelta(e) : signedAmount(e);
+          // Between two accounts counted, nothing is won nor lost; nor with money that is not mine, wherever it goes.
+          const parts = partsOf(e, counted);
+          const amount = waiting || e.kind === "passage" ? signedAmount(e) : bucket === "cote" ? parts.livret : bucket === "reste" ? parts.compte : bucket === "autres" ? parts.autres : parts.compte + parts.livret;
+          const moved = amount === 0 || (isWhole(bucket) && !waiting && e.kind === "passage");
           return (
             <li key={e.id}>
               <button type="button" onClick={() => edit?.(e.id)} style={hue(bucketOf(e))}>

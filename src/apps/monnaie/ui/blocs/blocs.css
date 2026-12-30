@@ -65,6 +65,17 @@ button.bl-tile:active { transform: scale(0.985); }
 .bl-sum .bl-tile { min-width: 0; height: 11rem; }
 .bl-sum .bl-tile[data-lead] strong { font-size: 4rem; }
 .bl-verdict { padding: 0.125rem 0.75rem; border-radius: 99px; background: rgb(16 16 19 / 0.14); }
+/* A tile that adds up the accounts chosen, and the button to choose them. */
+.bl-counted { position: relative; min-width: 0; }
+.bl-counted > .bl-tile { width: 100%; }
+.bl-choice { position: absolute; top: 0.75rem; right: 0.75rem; }
+.bl-choice > button { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; color: var(--tile-ink); cursor: pointer; transition: background 0.15s; }
+.bl-counted > [data-plain] + .bl-choice > button { color: var(--mn-muted); }
+.bl-choice > button:is(:hover, [aria-expanded="true"]) { background: rgb(128 128 140 / 0.28); }
+.bl-choice fieldset { position: absolute; top: calc(100% + 0.375rem); right: 0; z-index: 40; display: grid; min-width: 14rem; padding: 0.5rem; }
+.bl-choice label { display: flex; align-items: center; gap: 0.625rem; padding: 0.625rem; border-radius: 0.75rem; color: var(--mn-text); font-size: 0.9375rem; font-weight: 550; white-space: nowrap; cursor: pointer; }
+.bl-choice label:hover { background: var(--mn-hover); }
+.bl-choice input { width: 1.125rem; height: 1.125rem; }
 /* Then why: smaller, on cards. */
 .bl-why { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.625rem; margin: 0.625rem 0; }
 .bl-why button { display: grid; grid-template-columns: 1fr auto; gap: 0.125rem 0.75rem; align-items: baseline; padding: 0.875rem 1.375rem; border-radius: 1.375rem; background: var(--mn-panel); text-align: left; cursor: pointer; transition: background 0.15s; }
@@ -223,6 +234,8 @@ button.bl-tile:active { transform: scale(0.985); }
   .bl-sum > span { font-size: 1.25rem; }
   .bl-sum .bl-tile { height: 7.5rem; } .bl-sum .bl-tile[data-lead] { grid-column: 1 / -1; height: 9rem; }
   .bl-sum .bl-tile strong { font-size: 1.4375rem; }
+  .bl-choice { top: 0.375rem; right: 0.375rem; }
+  .bl-counted:not(:last-child) fieldset { right: -5rem; }
   .bl-why { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0 0 0.5rem; } .bl-why button { padding: 0.75rem 1rem; }
   .bl-why button:first-child:nth-last-child(3) { grid-column: 1 / -1; }
   .bl-months b { font-size: 0.625rem; }

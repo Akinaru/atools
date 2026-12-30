@@ -1,46 +1,74 @@
 // One month as running totals per day: what came in, what is left, and each use. Pure functions.
 
-import { daysInMonth, getCategory, interestDelta, monthOf, shiftMonth, signedAmount, transferDelta, type Categories, type Category, type Cents, type Entry } from "../../money";
+import { accountFlow, accountOf, daysInMonth, getCategory, interestDelta, monthOf, shiftMonth, transferDelta, type Categories, type Category, type Cents, type Entry } from "../../money";
 
 export type Theme = "sombre" | "clair";
 export const THEME_COOKIE = "monnaie-theme";
 
 /**
- * total = cote (livrets) + reste (current accounts) = entre - charges - plaisir + dette.
+ * Of the accounts chosen (`Counted`): total = cote (livrets) + reste (current accounts) = entre - charges - plaisir +
+ * dette + autres, "autres" being what came from or went to the accounts left out.
  * passage is on the accounts and livrets but in none of them: it is not mine.
  * All signed but charges and plaisir, which are what was spent.
  */
-export type Bucket = "total" | "cote" | "reste" | "entre" | "charges" | "plaisir" | "dette" | "passage";
-const BUCKETS: Bucket[] = ["total", "cote", "reste", "entre", "dette", "plaisir", "charges", "passage"];
-export const BUCKET_LABELS: Record<Bucket, string> = { total: "Bilan", cote: "Livrets", reste: "Comptes courants", entre: "Entré", dette: "Dettes et avances", plaisir: "Plaisir", charges: "Charges", passage: "De passage" };
+export type Bucket = "total" | "cote" | "reste" | "entre" | "charges" | "plaisir" | "dette" | "autres" | "passage";
+const BUCKETS: Bucket[] = ["total", "cote", "reste", "entre", "dette", "autres", "plaisir", "charges", "passage"];
+export const BUCKET_LABELS: Record<Bucket, string> = { total: "Bilan", cote: "Livrets", reste: "Comptes courants", entre: "Entré", dette: "Dettes et avances", autres: "Tes autres comptes", plaisir: "Plaisir", charges: "Charges", passage: "De passage" };
 
-export const bucketOf = (e: Pick<Entry, "kind" | "passing">): Bucket => (e.passing ? "passage" : e.kind === "expense" ? "plaisir" : e.kind === "charge" ? "charges" : e.kind === "savings" ? "cote" : e.kind === "debt" ? "dette" : e.kind === "passage" ? "passage" : "entre");
+export const bucketOf = (e: Pick<Entry, "kind" | "passing">): Bucket => (e.passing ? "passage" : e.kind === "expense" ? "plaisir" : e.kind === "charge" ? "charges" : e.kind === "savings" ? "cote" : e.kind === "debt" ? "dette" : e.kind === "transfer" ? "autres" : e.kind === "passage" ? "passage" : "entre");
+
+/** Ids of the current accounts and livrets counted. */
+export type Counted = ReadonlySet<string>;
+
+/** What a line changes on the current accounts counted, on the livrets counted, and between them and the others. */
+export function partsOf(e: Entry, counted: Counted): { compte: Cents; livret: Cents; autres: Cents } {
+  if (e.kind === "passage" || e.passing) return { compte: 0, livret: 0, autres: 0 };
+  const ends = new Set([accountOf(e), ...(e.to ? [e.to] : [])]);
+  const compte = [...ends].reduce((n, id) => (counted.has(id) ? n + accountFlow(e, id) : n), 0);
+  const interest = counted.has(e.livret ?? "") ? interestDelta(e) : 0;
+  const livret = counted.has(e.livret ?? "") ? transferDelta(e) + interest : 0;
+  return { compte, livret, autres: e.kind === "transfer" || e.kind === "savings" ? compte + livret - interest : 0 };
+}
+
+/** Whether a line belongs to a view. One transfer can be in several: a livret counted, fed by an account that is not. */
+export function isIn(e: Entry, bucket: Bucket, counted: Counted): boolean {
+  if (bucket === "total" || bucket === "reste") return true;
+  if (bucket === "autres") return partsOf(e, counted).autres !== 0;
+  if (bucket === "cote") return partsOf(e, counted).livret !== 0;
+  return e.kind !== "transfer" && bucketOf(e) === bucket;
+}
+
+/** Whether a line touches an account counted; a transfer between two of them changes nothing and is left out. */
+const touches = (e: Entry, counted: Counted) =>
+  e.kind === "transfer" ? partsOf(e, counted).compte !== 0 : (counted.has(accountOf(e)) && !(e.kind === "savings" && e.category === "interets")) || counted.has(e.livret ?? "");
 
 /** Totals at the end of a day. */
 export type Totals = Record<Bucket, Cents>;
 export type CategorySlot = { bucket: "plaisir" | "charges"; category: Category; /** Running total, index 0 = before the 1st. */ cum: Cents[] };
 export type Flow = { month: string; days: number; /** Index 0 = before the 1st, then the end of each day. */ totals: Totals[]; slots: CategorySlot[]; entries: Entry[] };
 
-/** `entries` are personal lines, any month. */
-export function monthFlow(entries: Entry[], month: string, categories: Categories): Flow {
+/** The lines of `entries` (any month) that touch the accounts counted. */
+export function monthFlow(entries: Entry[], month: string, categories: Categories, counted: Counted): Flow {
   const days = daysInMonth(month);
-  const mine = entries.filter((e) => monthOf(e.date) === month && e.kind !== "transfer");
+  const mine = entries.filter((e) => monthOf(e.date) === month && touches(e, counted));
   const zero = () => Array.from({ length: days + 1 }, () => 0);
   const income = zero();
-  const saved = zero();
-  const interest = zero();
+  const cote = zero();
+  const reste = zero();
+  const autres = zero();
   const debt = zero();
   const passing = zero();
   const slots = new Map<string, CategorySlot>();
   for (const e of mine) {
     const day = Number(e.date.slice(8));
+    const parts = partsOf(e, counted);
+    cote[day] += parts.livret;
+    reste[day] += parts.compte;
+    autres[day] += parts.autres;
     if (e.kind === "income") income[day] += e.amount;
-    if (e.kind === "savings") {
-      saved[day] += transferDelta(e);
-      interest[day] += interestDelta(e);
-    }
-    if (e.kind === "debt") debt[day] += signedAmount(e);
-    if (e.kind === "passage") passing[day] += signedAmount(e);
+    if (e.kind === "savings") income[day] += parts.livret + parts.compte - parts.autres;
+    if (e.kind === "debt") debt[day] += parts.compte;
+    if (e.kind === "passage") passing[day] += accountFlow(e, accountOf(e));
     if (e.kind !== "expense" && e.kind !== "charge") continue;
     const bucket = e.kind === "expense" ? "plaisir" : "charges";
     const category = getCategory(e.kind, e.category, categories);
@@ -49,7 +77,7 @@ export function monthFlow(entries: Entry[], month: string, categories: Categorie
     slot.cum[day] += e.amount;
     slots.set(key, slot);
   }
-  for (const list of [income, saved, interest, debt, passing, ...[...slots.values()].map((s) => s.cum)]) for (let d = 1; d <= days; d++) list[d] += list[d - 1];
+  for (const list of [income, cote, reste, autres, debt, passing, ...[...slots.values()].map((s) => s.cum)]) for (let d = 1; d <= days; d++) list[d] += list[d - 1];
 
   const sorted = [...slots.values()].sort((a, b) => BUCKETS.indexOf(a.bucket) - BUCKETS.indexOf(b.bucket) || b.cum[days] - a.cum[days]);
   const of = (bucket: Bucket, d: number) => sorted.reduce((n, s) => (s.bucket === bucket ? n + s.cum[d] : n), 0);
@@ -57,14 +85,15 @@ export function monthFlow(entries: Entry[], month: string, categories: Categorie
     const plaisir = of("plaisir", d);
     const charges = of("charges", d);
     return {
-      total: income[d] + interest[d] + debt[d] - plaisir - charges,
-      entre: income[d] + interest[d],
-      cote: saved[d] + interest[d],
+      total: cote[d] + reste[d],
+      entre: income[d],
+      cote: cote[d],
       dette: debt[d],
+      autres: autres[d],
       passage: passing[d],
       plaisir,
       charges,
-      reste: income[d] + debt[d] - saved[d] - plaisir - charges,
+      reste: reste[d],
     };
   });
   return { month, days, totals, slots: sorted, entries: mine };

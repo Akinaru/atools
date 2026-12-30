@@ -1,4 +1,4 @@
-import { accountNamesOf, categoriesOf, checkpointChecks, daysInMonth, debtBalances, levelsAt, monthOf, pendingRecurring, personalLedger, shiftMonth, valuationSteps, type Ledger } from "../../money";
+import { accountNamesOf, accountOf, categoriesOf, checkpointChecks, countableAccounts, countedAccounts, daysInMonth, debtBalances, levelsAt, monthOf, notBookedYet, pendingRecurring, personalLedger, shiftMonth, valuationSteps, type Ledger } from "../../money";
 import { Blocs } from "./Blocs";
 import { Frame } from "../Screen";
 
@@ -16,12 +16,27 @@ export function BlocsView({ ledger, month, today }: { ledger: Ledger; month: str
   const last = shiftMonth(current, -12 * Math.floor((monthIndex(current) - monthIndex(shown)) / 12));
   // 3 more months than shown: the usual of the first ones.
   const first = shiftMonth(last, -14);
-  const entries = mine.filter((e) => monthOf(e.date) >= first && monthOf(e.date) <= last);
+  // A transfer from a business account is one of its lines, but it lands on mine.
+  const business = new Set(ledger.accounts.filter((a) => !a.personal).map((a) => a.id));
+  const touching = ledger.entries.filter((e) => !business.has(accountOf(e)) || e.kind === "savings" || (e.kind === "transfer" && !business.has(e.to ?? "")));
+  const entries = touching.filter((e) => monthOf(e.date) >= first && monthOf(e.date) <= last);
   const months = Array.from({ length: 12 }, (_, i) => shiftMonth(last, i - 11)).filter((m) => m >= oldest);
   const lastDay = (m: string) => `${m}-${String(daysInMonth(m)).padStart(2, "0")}`;
-  const accounts = levelsAt(ledger, [shiftMonth(months[0], -1), ...months].map((m) => (m === current ? today : lastDay(m))), today)
+  const countable = countableAccounts(ledger);
+  const dates = [shiftMonth(months[0], -1), ...months].map((m) => (m === current ? today : lastDay(m)));
+  const accounts = levelsAt(ledger, dates, today)
     .filter((l) => !l.closed)
-    .map(({ id, name, emoji, tracked, values, passing }) => ({ id, name, emoji, tracked, values, passing }));
+    .map(({ id, name, emoji, type, tracked, values, passing }) => ({
+      id,
+      name,
+      emoji,
+      type,
+      countable: countable.includes(id),
+      tracked,
+      values,
+      // The month follows the day I paid: so do the changes, not the day the bank booked it.
+      mine: values.map((v, i) => (v ?? 0) - passing[i] + (type === "courant" ? notBookedYet(ledger.entries, id, dates[i]) : 0)),
+    }));
   const tracked = ledger.savingsAccounts
     .filter((a) => a.tracked)
     .map((a) => ({ id: a.id, name: a.name, emoji: a.emoji, points: valuationSteps(ledger, a.id).map(({ valuation, change }) => ({ date: valuation.date, value: valuation.value, change })) }));
@@ -38,6 +53,7 @@ export function BlocsView({ ledger, month, today }: { ledger: Ledger; month: str
       categories={categoriesOf(ledger)}
       names={accountNamesOf(ledger)}
       accounts={accounts}
+      counted={countedAccounts(ledger)}
       tracked={tracked}
       checkpoint={checkpointChecks(ledger).at(-1)?.checkpoint.date ?? null}
       budget={ledger.settings.monthlyBudget}
