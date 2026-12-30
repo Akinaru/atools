@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { isTyping, playSound } from "@/components/console/sound";
-import { amountInput, MAIN_ACCOUNT, type AccountNames, type Categories, type Entry, type Kind } from "../money";
+import { amountInput, formatMoney, MAIN_ACCOUNT, type AccountNames, type Categories, type Entry, type Kind } from "../money";
 
 const TITLES: Record<Kind, string> = { expense: "Nouvelle dépense", charge: "Nouvelle charge", income: "Nouveau revenu", savings: "Mouvement d'épargne", debt: "Nouvelle dette", transfer: "Virement interne", passage: "Argent de passage" };
 const TABS: Record<Kind, string> = { expense: "Plaisir", charge: "Charge", savings: "Épargne", debt: "Dette", income: "Revenu", transfer: "Virement", passage: "De passage" };
@@ -34,7 +34,7 @@ export function EntryDialog({
   onClose,
   people = [],
   categories,
-  names = { accounts: [MAIN_ACCOUNT], livrets: [] },
+  names = { accounts: [MAIN_ACCOUNT], livrets: [], held: 0 },
   sameLabel = 0,
 }: {
   /** Lines with the same label (this one included): offers to reclassify them all. */
@@ -155,6 +155,16 @@ export function EntryDialog({
               </p>
             )}
 
+            {(kind === "expense" || kind === "charge") && names.held > 0 && (
+              <label className={labelClass}>
+                Dont payé avec de l&apos;argent de passage €
+                <input name="passagePart" inputMode="decimal" placeholder="0" className="w-32" />
+                <span className="text-sm font-normal text-[var(--mn-muted)]">
+                  Il te reste {formatMoney(names.held)} qui ne sont pas à toi. Cette part passe dans sa propre ligne : seul le reste compte comme ta dépense.
+                </span>
+              </label>
+            )}
+
             {kind === "transfer" && <input type="hidden" name="category" value="virement" />}
             <fieldset className={`grid gap-2 ${kind === "transfer" ? "hidden" : ""}`} disabled={kind === "transfer"}>
               <legend className={`${labelClass} mb-1.5`}>Catégorie</legend>
@@ -179,6 +189,14 @@ export function EntryDialog({
 
             {kind === "savings" && names.livrets.length > 0 && (
               <Chips legend="Livret" name="livret" options={names.livrets} defaultValue={entry?.livret ?? names.livrets[0].id} />
+            )}
+            {kind === "savings" && (
+              <label className="flex cursor-pointer items-center gap-3 text-sm">
+                <input type="checkbox" name="passing" defaultChecked={entry?.passing} className="h-5 w-5" />
+                <span>
+                  Argent de passage, pas à moi <span className="text-[var(--mn-muted)]">(le solde du livret bouge, tes stats non)</span>
+                </span>
+              </label>
             )}
             {kind === "transfer" ? (
               <div className="grid gap-3 sm:grid-cols-2">

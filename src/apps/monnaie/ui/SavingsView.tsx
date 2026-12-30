@@ -6,10 +6,11 @@ import {
   formatMoney,
   formatSigned,
   isSavingsAccount,
+  interestDelta,
   levelsAt,
   monthName,
   monthShortName,
-  savingsDelta,
+  passingDelta,
   shiftMonth,
   transferDelta,
   valuationSteps,
@@ -52,6 +53,8 @@ export function SavingsView({ ledger, month, today }: { ledger: Ledger; month: s
   const start = sum(daily.map((l) => l.values[0]));
   const last = daily[0]?.values.findLastIndex((v) => v !== null) ?? -1;
   const end = last > 0 ? sum(daily.map((l) => l.values[last])) : start;
+  const passingOf = (l: (typeof daily)[number]) => (last > 0 ? l.passing[last] - l.passing[0] : 0);
+  const passing = daily.reduce((n, l) => n + passingOf(l), 0);
   const isCurrent = today.startsWith(month);
   const tracked = ledger.savingsAccounts.filter((a) => a.tracked);
 
@@ -72,6 +75,7 @@ export function SavingsView({ ledger, month, today }: { ledger: Ledger; month: s
     ["Versé", total((m) => m.kind === "transfer" && m.amount > 0)],
     ["Retiré", total((m) => m.kind === "transfer" && m.amount < 0)],
     ["Intérêts", total((m) => m.kind === "interest")],
+    ["De passage", total((m) => m.kind === "passing")],
     ["Comptes pro", total((m) => m.kind === "business")],
     ...(tracked.length ? [["Valeurs pointées", total((m) => m.kind === "valuation")] as const] : []),
   ] as const;
@@ -101,14 +105,16 @@ export function SavingsView({ ledger, month, today }: { ledger: Ledger; month: s
         ) : (
           <Tiles>
             <Tile use="cote" lead weight={0} label={isCurrent ? "Épargne aujourd'hui" : `Épargne fin ${monthName(month)}`} value={<AnimatedMoney value={end} />}>
-              {formatSigned(end - start)} depuis début {monthName(month)}
+              {formatSigned(end - start - passing)} depuis début {monthName(month)}
+              {passing !== 0 && `, et ${formatSigned(passing)} de passage`}
             </Tile>
             {daily
               .map((l) => ({ ...l, from: l.values[0] ?? 0, to: (last > 0 ? l.values[last] : l.values[0]) ?? 0 }))
               .sort((x, y) => Number(!!x.tracked) - Number(!!y.tracked) || y.to - x.to)
               .map((l) => (
                 <Tile key={l.id} weight={l.to / 10000} label={`${l.emoji} ${l.name}`} aside={end > 0 && `${Math.round((l.to / end) * 100)} %`} value={<AnimatedMoney value={l.to} />}>
-                  {l.to === l.from ? "inchangé ce mois" : `${formatSigned(l.to - l.from)} ce mois`}
+                  {l.to === l.from ? "inchangé ce mois" : `${formatSigned(l.to - l.from - passingOf(l))} ce mois`}
+                  {passingOf(l) !== 0 && `, et ${formatSigned(passingOf(l))} de passage`}
                 </Tile>
               ))}
           </Tiles>
@@ -227,9 +233,9 @@ function TrackedPanel({ account, ledger, today }: { account: SavingsAccount; led
   );
 }
 
-type MoveKind = "transfer" | "interest" | "business" | "valuation";
+type MoveKind = "transfer" | "passing" | "interest" | "business" | "valuation";
 type Move = { key: string; id: string; kind: MoveKind; amount: Cents; date: string; label: string; createdAt: string };
-const MOVE_LABELS: Record<MoveKind, string> = { transfer: "virement", interest: "intérêts", business: "compte pro", valuation: "valeur pointée" };
+const MOVE_LABELS: Record<MoveKind, string> = { transfer: "virement", passing: "de passage", interest: "intérêts", business: "compte pro", valuation: "valeur pointée" };
 
 /** What a line did to the savings accounts in `ids`: on a livret (transfer or interest), or on a business account. */
 function movesOf(e: Entry, ids: Set<string>): Move[] {
@@ -237,11 +243,10 @@ function movesOf(e: Entry, ids: Set<string>): Move[] {
   if (e.kind === "savings") {
     const id = e.livret ?? "";
     if (!ids.has(id)) return [];
-    const moved = transferDelta(e);
-    return [move(id, moved ? "transfer" : "interest", moved || savingsDelta(e))];
+    return [move(id, "transfer", transferDelta(e)), move(id, "passing", passingDelta(e)), move(id, "interest", interestDelta(e))].filter((m) => m.amount);
   }
   return [...ids].flatMap((id) => {
     const amount = accountFlow(e, id);
-    return amount ? [move(id, "business", amount)] : [];
+    return amount ? [move(id, e.kind === "passage" ? "passing" : "business", amount)] : [];
   });
 }

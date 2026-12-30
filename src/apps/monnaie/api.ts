@@ -61,7 +61,7 @@ export const api: ApiRoute[] = [
   {
     method: "POST",
     path: "entries",
-    description: "Ajoute une ligne. JSON : { kind (income|expense|charge|savings|debt), amount (centimes), label, category, date (AAAA-MM-JJ), note?, regret?, person? }. Livret : category depot ou retrait. Dette : person requis, category dette, rembourse, pret ou recu.",
+    description: "Ajoute une ligne. JSON : { kind (income|expense|charge|savings|debt), amount (centimes), label, category, date (AAAA-MM-JJ), note?, regret?, person? }. Livret : category depot ou retrait, passing: true si l'argent n'est pas à moi. Dépense ou charge : passagePart (centimes), la part payée avec de l'argent de passage, mise dans sa propre ligne. Dette : person requis, category dette, rembourse, pret ou recu.",
     handler: async ({ request }) => {
       const body = await jsonBody(request);
       if (body instanceof Response) return body;
@@ -83,7 +83,7 @@ export const api: ApiRoute[] = [
   {
     method: "PATCH",
     path: "entries/:id",
-    description: "Modifie une ligne : seuls les champs envoyés changent (kind, amount en centimes, label, category, date, note, regret, person).",
+    description: "Modifie une ligne : seuls les champs envoyés changent (kind, amount en centimes, label, category, date, note, regret, person, passing), et passagePart sépare la part payée avec de l'argent de passage.",
     handler: async ({ request, params }) => {
       const body = await jsonBody(request);
       if (body instanceof Response) return body;

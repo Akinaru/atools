@@ -11,7 +11,7 @@ export type Cents = number;
  * debt: money owed between me and a `person` (categories below).
  * transfer: money moved between two of my current accounts (`account` to `to`): neither spent nor earned.
  * passage: money that is not mine and only goes through (paid in advance by someone, spent for them later): the
- * account moves, no total counts it.
+ * account moves, no total counts it. A payment made partly with it is two lines: the "paye" part, and my own part.
  * Every line but a transfer happens on one current account, `account` (absent = the main one, MAIN_ACCOUNT).
  */
 export type Kind = "income" | "expense" | "charge" | "savings" | "debt" | "transfer" | "passage";
@@ -47,6 +47,8 @@ export type Entry = {
   to?: string;
   /** Savings only: the livret (SavingsAccount id); absent = not attributed yet. */
   livret?: string;
+  /** Savings transfer only: the money moved is not mine (see "passage"): the livret's balance moves, no total counts it. */
+  passing?: boolean;
   /** Set when imported from the current-account export: identifies the bank operation, so it is never imported twice. */
   importId?: string;
   /** Set when matched with (or imported from) the other account's own export (livret, Revolut…): its operation id. */
@@ -268,12 +270,20 @@ export function debtBalances(entries: Entry[]): DebtBalance[] {
     .sort((a, b) => b.iOwe + b.owesMe - (a.iOwe + a.owesMe));
 }
 
-/** Money moved from the current account to the livrets: a deposit is positive, a withdrawal negative, anything else 0. */
-export const transferDelta = (entry: Movement) =>
-  entry.kind !== "savings" ? 0 : entry.category === "depot" ? entry.amount : entry.category === "retrait" ? -entry.amount : 0;
+/** Effect on the livret's balance, whoever the money belongs to: transfers and interest. */
+export const savingsDelta = (entry: Movement): Cents => (entry.kind !== "savings" ? 0 : entry.category === "retrait" ? -entry.amount : entry.amount);
 
-/** Effect on the livret's balance: the transfers plus the interest it earned. */
-export const savingsDelta = (entry: Movement) => transferDelta(entry) + (entry.kind === "savings" && entry.category === "interets" ? entry.amount : 0);
+/** Interest earned by a livret. */
+export const interestDelta = (entry: Movement): Cents => (entry.category === "interets" ? savingsDelta(entry) : 0);
+
+/** My own money moved to the livrets, what the totals count: a deposit is positive, a withdrawal negative, anything else 0. */
+export const transferDelta = (entry: Movement & Pick<Entry, "passing">): Cents => (entry.passing || entry.category === "interets" ? 0 : savingsDelta(entry));
+
+/** Money that is not mine moved to the livrets (positive) or back from them (negative). */
+export const passingDelta = (entry: Movement & Pick<Entry, "passing">): Cents => (entry.passing ? savingsDelta(entry) : 0);
+
+/** Money that is not mine still held, on every account and livret together (negative: spent before it was received). */
+export const heldForOthers = (entries: Entry[]): Cents => entries.reduce((n, e) => (e.kind === "passage" ? n + signedAmount(e) : n), 0);
 
 /** Effect of a line on one current account: a transfer takes from `account` and gives to `to`. */
 export function accountFlow(entry: Movement & Pick<Entry, "account" | "to">, accountId: string): Cents {
@@ -281,22 +291,27 @@ export function accountFlow(entry: Movement & Pick<Entry, "account" | "to">, acc
   return accountOf(entry) === accountId ? signedAmount(entry) : 0;
 }
 
-/** Names of the accounts and livrets, to label the lines. */
-export type AccountNames = { accounts: CurrentAccount[]; livrets: SavingsAccount[] };
+/** Names of the accounts and livrets, to label and edit the lines; `held`: see heldForOthers. */
+export type AccountNames = { accounts: CurrentAccount[]; livrets: SavingsAccount[]; held: Cents };
 
-export const accountNamesOf = (ledger: Pick<Ledger, "accounts" | "savingsAccounts">): AccountNames => ({ accounts: currentAccounts(ledger), livrets: ledger.savingsAccounts });
+export const accountNamesOf = (ledger: Pick<Ledger, "accounts" | "savingsAccounts" | "entries">): AccountNames => ({
+  accounts: currentAccounts(ledger),
+  livrets: ledger.savingsAccounts,
+  held: heldForOthers(ledger.entries),
+});
 
 /**
  * "Vers le livret · Livret A", "Revolut → Compte courant", "Courses · Revolut": the category of a line, with its
  * livret, the two accounts of a transfer, or its account when it is not the main one.
  */
-export const lineCategoryLabel = (entry: Pick<Entry, "kind" | "category" | "account" | "to" | "livret">, categories: Categories, names: AccountNames) => {
+export const lineCategoryLabel = (entry: Pick<Entry, "kind" | "category" | "account" | "to" | "livret" | "passing">, categories: Categories, names: AccountNames) => {
   const name = (id: string | undefined) => names.accounts.find((a) => a.id === (id ?? MAIN_ACCOUNT.id))?.name ?? "?";
   if (entry.kind === "transfer") return `${name(entry.account)} → ${name(entry.to)}`;
   const label = getCategory(entry.kind, entry.category, categories).label;
   const parts = [label];
   const livret = entry.kind === "savings" && names.livrets.find((a) => a.id === entry.livret);
   if (livret) parts.push(livret.name);
+  if (entry.passing) parts.push("de passage");
   if (accountOf(entry) !== MAIN_ACCOUNT.id) parts.push(name(entry.account));
   return parts.join(" · ");
 };
@@ -453,7 +468,7 @@ export type MonthStats = {
   spent: Cents;
   regret: Cents;
   charges: Cents;
-  /** Net transfers to the livrets (deposits - withdrawals), interest not included. */
+  /** Net transfers of my own money to the livrets (deposits - withdrawals), interest not included. */
   saved: Cents;
   /** Interest earned by the livrets this month. */
   interest: Cents;
@@ -504,7 +519,7 @@ export function monthStats(ledger: Ledger, month: string): MonthStats {
   const spent = sum(entries, "expense");
   const charges = sum(entries, "charge");
   const saved = entries.reduce((n, e) => n + transferDelta(e), 0);
-  const interest = entries.reduce((n, e) => n + savingsDelta(e) - transferDelta(e), 0);
+  const interest = entries.reduce((n, e) => n + interestDelta(e), 0);
   const debtFlow = entries.reduce((n, e) => (e.kind === "debt" ? n + signedAmount(e) : n), 0);
   const kept = income - charges - spent + debtFlow;
   const left = kept - saved;
@@ -623,6 +638,8 @@ export type AccountLevels = {
   /** Its value is reported by hand (a bot): always listed last. */
   tracked?: boolean;
   values: (Cents | null)[];
+  /** The part of each value that is not mine ("passage"): real, but not a gain. */
+  passing: Cents[];
 };
 
 /**
@@ -649,16 +666,26 @@ export function levelsAt(ledger: Ledger, dates: (string | null)[], today: string
     !ledger.entries.some((e) => (livret ? e.livret === id : accountOf(e) === id || e.to === id) && e.date >= sixMonthsAgo) &&
     !ledger.valuations.some((v) => v.livret === id && v.date >= sixMonthsAgo);
   const at = (value: (date: string) => Cents) => dates.map((date) => (date === null ? null : value(date)));
+  const passing = (id: string, livret: boolean) =>
+    dates.map((date) =>
+      ledger.entries.reduce((n, e) => {
+        if (date === null || (e.kind !== "passage" && !e.passing)) return n;
+        if (livret) return (e.livret ?? "") === id && e.date <= date ? n + passingDelta(e) : n;
+        return balanceDate(e) <= date ? n + accountFlow(e, id) : n;
+      }, 0),
+    );
   const levels: AccountLevels[] = [
-    { ...MAIN_ACCOUNT, type: "courant", closed: false, values: dates.map((date) => (date === null ? null : accountBalanceAt(ledger, date))) },
+    { ...MAIN_ACCOUNT, passing: passing(MAIN_ACCOUNT.id, false), type: "courant", closed: false, values: dates.map((date) => (date === null ? null : accountBalanceAt(ledger, date))) },
     ...ledger.accounts.map((a) => ({
       ...a,
+      passing: passing(a.id, false),
       type: "courant" as const,
       closed: closed(a.id, false, (a.start ?? 0) + flowAt(today, a.id)),
       values: at((date) => (a.start ?? 0) + flowAt(date, a.id)),
     })),
     ...ledger.savingsAccounts.map((a) => ({
       ...a,
+      passing: passing(a.id, true),
       type: "livret" as const,
       personal: true,
       closed: closed(a.id, true, livretBalanceAt(ledger, a.id, today)),
@@ -666,12 +693,13 @@ export function levelsAt(ledger: Ledger, dates: (string | null)[], today: string
     })),
   ];
   const loose = at((date) => ledger.settings.savingsStart + livretBalanceAt(ledger, "", date));
-  if (loose.some((v) => v)) levels.push({ id: "", name: "Épargne sans livret", emoji: "🪙", type: "livret", personal: true, closed: false, values: loose });
+  if (loose.some((v) => v)) levels.push({ id: "", name: "Épargne sans livret", emoji: "🪙", type: "livret", personal: true, closed: false, values: loose, passing: passing("", true) });
   return levels.sort((a, b) => Number(!!a.tracked) - Number(!!b.tracked));
 }
 
 /** Where money is kept rather than spent: the livrets still open and the business accounts. */
 export const isSavingsAccount = (level: Pick<AccountLevels, "type" | "personal" | "closed">) => !level.closed && (level.type === "livret" || !level.personal);
 
-/** Savings account money not assigned to a goal yet (negative when the goals ask for more than the livret holds). */
-export const freeMoney = (ledger: Ledger): Cents => savingsBalance(ledger) - ledger.goals.reduce((n, g) => n + g.saved, 0);
+/** My own savings not assigned to a goal yet (negative when the goals ask for more than the livret holds). */
+export const freeMoney = (ledger: Ledger): Cents =>
+  savingsBalance(ledger) - ledger.entries.reduce((n, e) => n + passingDelta(e), 0) - ledger.goals.reduce((n, g) => n + g.saved, 0);

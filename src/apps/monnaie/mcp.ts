@@ -8,9 +8,11 @@ import {
   categoriesOf,
   debtBalances,
   getCategory,
+  interestDelta,
   KIND_LABELS,
   MAIN_ACCOUNT,
   savingsAccountBalances,
+  transferDelta,
   valuationsOf,
   type Entry,
   type Kind,
@@ -121,6 +123,7 @@ function lineOf(e: Entry, ledger: Ledger) {
     ...(e.note ? { note: e.note } : {}),
     ...(e.regret ? { regret: true } : {}),
     ...(e.pending ? { pending: true } : {}),
+    ...(e.passing ? { notMine: true } : {}),
     ...(e.person ? { person: e.person } : {}),
     account: names.get(accountOf(e)) ?? accountOf(e),
     ...(e.to ? { to: names.get(e.to) ?? e.to } : {}),
@@ -259,8 +262,8 @@ const TOOLS: Tool[] = [
         else if (e.kind === "expense") m.expense += e.amount;
         else if (e.kind === "charge") m.charge += e.amount;
         else if (e.kind === "savings") {
-          if (e.category === "interets") m.interest += e.amount;
-          else m.savedNet += e.category === "depot" ? e.amount : e.category === "retrait" ? -e.amount : 0;
+          m.interest += interestDelta(e);
+          m.savedNet += transferDelta(e);
         }
         months.set(e.date.slice(0, 7), m);
       }

@@ -1,20 +1,20 @@
 // One month as running totals per day: what came in, what is left, and each use. Pure functions.
 
-import { daysInMonth, getCategory, monthOf, savingsDelta, shiftMonth, signedAmount, transferDelta, type Categories, type Category, type Cents, type Entry } from "../../money";
+import { daysInMonth, getCategory, interestDelta, monthOf, shiftMonth, signedAmount, transferDelta, type Categories, type Category, type Cents, type Entry } from "../../money";
 
 export type Theme = "sombre" | "clair";
 export const THEME_COOKIE = "monnaie-theme";
 
 /**
  * total = cote (livrets) + reste (current accounts) = entre - charges - plaisir + dette.
- * passage is on the accounts but in none of them: it is not mine.
+ * passage is on the accounts and livrets but in none of them: it is not mine.
  * All signed but charges and plaisir, which are what was spent.
  */
 export type Bucket = "total" | "cote" | "reste" | "entre" | "charges" | "plaisir" | "dette" | "passage";
 const BUCKETS: Bucket[] = ["total", "cote", "reste", "entre", "dette", "plaisir", "charges", "passage"];
 export const BUCKET_LABELS: Record<Bucket, string> = { total: "Bilan", cote: "Livrets", reste: "Comptes courants", entre: "Entré", dette: "Dettes et avances", plaisir: "Plaisir", charges: "Charges", passage: "De passage" };
 
-export const bucketOf = (e: Pick<Entry, "kind">): Bucket => (e.kind === "expense" ? "plaisir" : e.kind === "charge" ? "charges" : e.kind === "savings" ? "cote" : e.kind === "debt" ? "dette" : e.kind === "passage" ? "passage" : "entre");
+export const bucketOf = (e: Pick<Entry, "kind" | "passing">): Bucket => (e.passing ? "passage" : e.kind === "expense" ? "plaisir" : e.kind === "charge" ? "charges" : e.kind === "savings" ? "cote" : e.kind === "debt" ? "dette" : e.kind === "passage" ? "passage" : "entre");
 
 /** Totals at the end of a day. */
 export type Totals = Record<Bucket, Cents>;
@@ -37,7 +37,7 @@ export function monthFlow(entries: Entry[], month: string, categories: Categorie
     if (e.kind === "income") income[day] += e.amount;
     if (e.kind === "savings") {
       saved[day] += transferDelta(e);
-      interest[day] += savingsDelta(e) - transferDelta(e);
+      interest[day] += interestDelta(e);
     }
     if (e.kind === "debt") debt[day] += signedAmount(e);
     if (e.kind === "passage") passing[day] += signedAmount(e);

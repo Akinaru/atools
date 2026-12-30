@@ -74,12 +74,14 @@ const entryFromForm = (formData: FormData) => ({
   to: text(formData, "to"),
   livret: text(formData, "livret"),
   pending: formData.get("pending") === "on",
+  passing: formData.get("passing") === "on",
+  passagePart: parseOptionalAmount(text(formData, "passagePart")),
 });
 
 export async function saveEntry(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = text(formData, "id");
   const input = entryFromForm(formData);
-  if (input.amount === undefined) return { error: "Montant invalide (ex : 12,50)." };
+  if (input.amount === undefined || input.passagePart === undefined) return { error: "Montant invalide (ex : 12,50)." };
   // "Toutes les lignes de ce libellé": same type and category everywhere, and for the next imports.
   if (id && formData.get("applyAll") === "on") {
     let changed = 0;

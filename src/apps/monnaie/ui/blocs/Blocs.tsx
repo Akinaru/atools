@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
-import { accountFlow, dayMonth, daysInMonth, formatMoney, formatSigned, getCategory, MAIN_ACCOUNT, monthName, monthOf, monthShortName, savingsDelta, shiftMonth, signedAmount, type AccountNames, type Categories, type Cents, type DebtBalance, type Entry } from "../../money";
+import { accountFlow, dayMonth, daysInMonth, formatMoney, formatSigned, getCategory, heldForOthers, MAIN_ACCOUNT, monthName, monthOf, monthShortName, passingDelta, savingsDelta, shiftMonth, signedAmount, type AccountNames, type Categories, type Cents, type DebtBalance, type Entry } from "../../money";
 import { isTyping } from "@/components/console/sound";
 import { addRecurringToMonth, showMonth } from "../../server/actions";
 import { EntryDialog } from "../EntryDialog";
@@ -37,7 +37,7 @@ const isWhole = (bucket: Bucket) => bucket === "total" || bucket === "reste";
 const isSameMonth = (month: string, date: string) => date.startsWith(month);
 const spentAt = (f: Flow, d: number) => f.totals[d].plaisir + f.totals[d].charges;
 
-type Account = { id: string; name: string; emoji: string; tracked?: boolean; /** End of the month before the first one shown, then of each month. */ values: (Cents | null)[] };
+type Account = { id: string; name: string; emoji: string; tracked?: boolean; /** End of the month before the first one shown, then of each month. */ values: (Cents | null)[]; /** The part of each value that is not mine. */ passing: Cents[] };
 type Tracked = { id: string; name: string; emoji: string; points: { date: string; value: Cents; change: Cents }[] };
 
 export function Blocs({
@@ -170,7 +170,8 @@ export function Blocs({
   // Received for someone and not spent yet, all months together (or paid first, and still to receive).
   const passing = useMemo(() => {
     const until = `${month}-${String(known).padStart(2, "0")}`;
-    return entries.reduce((n, e) => (e.kind === "passage" && e.date <= until ? n + signedAmount(e) : n), 0);
+    const list = entries.filter((e) => e.date <= until);
+    return { total: heldForOthers(list), onLivrets: list.reduce((n, e) => n + passingDelta(e), 0) };
   }, [entries, month, known]);
 
   // Seen at the bank, not booked yet, whatever the month.
@@ -255,12 +256,13 @@ export function Blocs({
               </button>
             </div>
           )}
-          {passing !== 0 && (
+          {passing.total !== 0 && (
             <div className="bl-notice">
               <p>
-                <b>{formatMoney(Math.abs(passing))} de passage</b> {passing > 0 ? "sur tes comptes : pas à toi, donc pas comptés dans ton bilan." : "avancés : on te les doit, ils ne comptent pas dans ton bilan."}
+                <b>{formatMoney(Math.abs(passing.total))} de passage</b>{" "}
+                {passing.total > 0 ? `sur tes comptes${passing.onLivrets > 0 ? `, dont ${formatMoney(passing.onLivrets)} sur tes livrets` : ""} : pas à toi, donc pas comptés dans ton bilan.` : "avancés : on te les doit, ils ne comptent pas dans ton bilan."}
               </p>
-              {flow.entries.some((e) => e.kind === "passage") && (
+              {flow.entries.some((e) => bucketOf(e) === "passage") && (
                 <button type="button" className="mn-btn mn-btn--dark mn-btn--sm" onClick={() => choose(bucket === "passage" ? "total" : "passage")}>
                   {bucket === "passage" ? "Revenir au bilan" : "Voir"}
                 </button>
@@ -384,11 +386,13 @@ function Tiles({ budget, flow, past, day, now, open, bucket, live, onChoose }: {
 
 function Accounts({ accounts, index, months, checkpoint, isCurrent }: { accounts: Account[]; index: number; months: string[]; checkpoint: string | null; isCurrent: boolean }) {
   const [on, setOn] = useState<string | null>(null);
-  const rows = accounts.map((a) => ({ ...a, value: a.values[index] ?? 0, change: (a.values[index] ?? 0) - (a.values[index - 1] ?? 0) })).sort((a, b) => Number(!!a.tracked) - Number(!!b.tracked) || b.value - a.value);
+  // Balances are the real ones; their changes leave out the money that is not mine.
+  const mine = (a: Account, i: number) => (a.values[i] ?? 0) - a.passing[i];
+  const rows = accounts.map((a) => ({ ...a, value: a.values[index] ?? 0, change: mine(a, index) - mine(a, index - 1) })).sort((a, b) => Number(!!a.tracked) - Number(!!b.tracked) || b.value - a.value);
   const totals = accounts[0]?.values.map((_, i) => accounts.reduce((n, a) => n + (a.values[i] ?? 0), 0)) ?? [];
   const shown = rows.find((a) => a.id === on);
   const line = shown ? shown.values.map((v) => v ?? 0) : totals;
-  const change = line[index] - line[index - 1];
+  const change = shown ? shown.change : rows.reduce((n, a) => n + a.change, 0);
   const top = Math.max(...line, 1);
   const bottom = Math.min(...line, 0);
   const x = (i: number) => (i / Math.max(line.length - 1, 1)) * 292 + 4;
@@ -528,8 +532,8 @@ function Lines({ waiting, flow, categories, day, bucket, category, title, onClea
       <ul>
         {list.map((e) => {
           const c = getCategory(e.kind, e.category, categories);
-          // Seen from everything I own, a transfer to a livret is neither won nor lost; nor is money that is not mine.
-          const moved = (bucket === "total" && e.kind === "savings" && signedAmount(e) !== 0) || (isWhole(bucket) && e.kind === "passage");
+          // Seen from everything I own, a transfer to a livret is neither won nor lost; nor is money that is not mine, wherever it goes.
+          const moved = e.passing || (bucket === "total" && e.kind === "savings" && signedAmount(e) !== 0) || (isWhole(bucket) && e.kind === "passage");
           const amount = bucket === "cote" || (e.kind === "savings" && signedAmount(e) === 0) ? savingsDelta(e) : signedAmount(e);
           return (
             <li key={e.id}>

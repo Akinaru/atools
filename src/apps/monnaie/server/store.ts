@@ -134,6 +134,10 @@ export type EntryInput = {
   to?: unknown;
   livret?: unknown;
   pending?: unknown;
+  /** Savings transfer of money that is not mine. */
+  passing?: unknown;
+  /** Expense or charge: the part (cents) paid with money held for someone, split off into its own "passage" line. */
+  passagePart?: unknown;
 };
 
 /** Validates a line against the ledger's categories and savings accounts. */
@@ -163,7 +167,31 @@ function checkEntry(input: EntryInput, ledger: Ledger, categories: Categories = 
     to: to || undefined,
     livret: livret || undefined,
     pending: input.pending === true || undefined,
+    passing: (kind === "savings" && input.category !== "interets" && input.passing === true) || undefined,
   };
+}
+
+/** Takes the part paid with money held for someone out of a payment: `entry` keeps what I really spent. */
+function splitPassage(ledger: Ledger, entry: Entry, part: unknown) {
+  if (part === undefined || part === 0) return;
+  if (entry.kind !== "expense" && entry.kind !== "charge") throw new LedgerError("Seule une dépense ou une charge peut être payée avec de l'argent de passage.");
+  if (entry.pending) throw new LedgerError("Paiement encore en cours : attends son import pour séparer l'argent de passage.");
+  const amount = checkAmount(part);
+  if (amount >= entry.amount) throw new LedgerError("La part de passage doit être plus petite que le montant. Si tout est de passage, choisis le type « De passage ».");
+  entry.amount -= amount;
+  ledger.entries.push({
+    id: randomUUID(),
+    kind: "passage",
+    category: "paye",
+    amount,
+    label: entry.label,
+    date: entry.date,
+    bookedDate: entry.bookedDate,
+    account: entry.account,
+    note: entry.note,
+    regret: false,
+    createdAt: new Date().toISOString(),
+  });
 }
 
 // --- Entries ---
@@ -173,6 +201,7 @@ export function addEntry(input: EntryInput): Promise<Entry> {
     const checked = checkEntry(input, ledger);
     const entry: Entry = { id: randomUUID(), ...checked, createdAt: new Date().toISOString() };
     ledger.entries.push(entry);
+    splitPassage(ledger, entry, input.passagePart);
     return entry;
   });
 }
@@ -185,6 +214,7 @@ export function editEntry(id: string, input: EntryInput): Promise<Entry> {
     // A date changed by hand no longer matches the bank's booking day.
     if (checked.date !== entry.date) delete entry.bookedDate;
     Object.assign(entry, checked);
+    splitPassage(ledger, entry, input.passagePart);
     return entry;
   });
 }
@@ -194,12 +224,13 @@ export function patchEntry(id: string, patch: Partial<EntryInput>): Promise<Entr
   return update((ledger) => {
     const entry = ledger.entries.find((e) => e.id === id);
     if (!entry) throw new LedgerError("Ligne introuvable.");
-    const fields = ["kind", "amount", "label", "category", "date", "note", "regret", "person", "account", "to", "livret", "pending"] as const;
+    const fields = ["kind", "amount", "label", "category", "date", "note", "regret", "person", "account", "to", "livret", "pending", "passing"] as const;
     const input: EntryInput = { ...entry };
     for (const key of fields) if (key in patch) input[key] = patch[key];
     const checked = checkEntry(input, ledger);
     if (checked.date !== entry.date) delete entry.bookedDate;
     Object.assign(entry, checked);
+    splitPassage(ledger, entry, patch.passagePart);
     return entry;
   });
 }
