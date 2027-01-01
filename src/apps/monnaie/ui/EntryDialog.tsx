@@ -4,8 +4,8 @@ import { useActionState, useEffect, useRef, useState, type ReactNode } from "rea
 import { isTyping, playSound } from "@/components/console/sound";
 import { amountInput, formatMoney, MAIN_ACCOUNT, type AccountNames, type Categories, type Entry, type Kind } from "../money";
 
-const TITLES: Record<Kind, string> = { expense: "Nouvelle dépense", charge: "Nouvelle charge", income: "Nouveau revenu", savings: "Mouvement d'épargne", debt: "Nouvelle dette", transfer: "Virement interne", passage: "Argent de passage" };
-const TABS: Record<Kind, string> = { expense: "Plaisir", charge: "Charge", savings: "Épargne", debt: "Dette", income: "Revenu", transfer: "Virement", passage: "De passage" };
+const TITLES: Record<Kind, string> = { expense: "Nouvelle dépense", charge: "Nouvelle charge", income: "Nouveau revenu", savings: "Mouvement d'épargne", debt: "Nouvelle dette", transfer: "Virement interne", passage: "Argent de passage", deposit: "Caution" };
+const TABS: Record<Kind, string> = { expense: "Plaisir", charge: "Charge", savings: "Épargne", debt: "Dette", income: "Revenu", transfer: "Virement", passage: "De passage", deposit: "Caution" };
 const PLACEHOLDERS: Record<Kind, string> = {
   expense: "Burger du vendredi",
   charge: "Loyer d'octobre",
@@ -14,6 +14,7 @@ const PLACEHOLDERS: Record<Kind, string> = {
   debt: "Place de concert",
   transfer: "Vers Revolut",
   passage: "Chèque pour le spa",
+  deposit: "Caution de l'appart",
 };
 import { saveEntry } from "../server/actions";
 import { Icon } from "./icons";
@@ -34,7 +35,7 @@ export function EntryDialog({
   onClose,
   people = [],
   categories,
-  names = { accounts: [MAIN_ACCOUNT], livrets: [], held: 0 },
+  names = { accounts: [MAIN_ACCOUNT], livrets: [], deposits: [], held: 0 },
   sameLabel = 0,
 }: {
   /** Lines with the same label (this one included): offers to reclassify them all. */
@@ -155,7 +156,33 @@ export function EntryDialog({
               </p>
             )}
 
-            {(kind === "expense" || kind === "charge") && names.held > 0 && (
+            {kind === "deposit" && (
+              <p className="mn-inset px-4 py-3 text-sm">
+                {names.deposits.length
+                  ? "Toujours ton argent, chez quelqu'un d'autre : ni une dépense quand tu la verses, ni un revenu quand on te la rend."
+                  : "Crée d'abord la caution dans la page Épargne, tu pourras ensuite y rattacher cette ligne."}
+              </p>
+            )}
+
+            {(kind === "expense" || kind === "charge") && entry?.deposit && (
+              <p className="mn-inset px-4 py-3 text-sm">
+                <input type="hidden" name="deposit" value={entry.deposit} />
+                Retenu sur la caution « {names.deposits.find((d) => d.id === entry.deposit)?.name ?? "?"} » : compté comme dépensé, sans toucher ton compte.
+              </p>
+            )}
+
+            {kind === "charge" && !entry?.deposit && names.deposits.length > 0 && (
+              <div className="grid gap-3">
+                <label className={labelClass}>
+                  Dont caution €
+                  <input name="depositPart" inputMode="decimal" placeholder="0" className="w-32" />
+                  <span className="text-sm font-normal text-[var(--mn-muted)]">Loyer et caution payés ensemble : cette part passe dans sa propre ligne, le reste est ta charge.</span>
+                </label>
+                <Chips legend="Pour la caution" name="depositFor" options={names.deposits} defaultValue={names.deposits[0].id} />
+              </div>
+            )}
+
+            {(kind === "expense" || kind === "charge") && !entry?.deposit && names.held > 0 && (
               <label className={labelClass}>
                 Dont payé avec de l&apos;argent de passage €
                 <input name="passagePart" inputMode="decimal" placeholder="0" className="w-32" />
@@ -189,6 +216,9 @@ export function EntryDialog({
 
             {kind === "savings" && names.livrets.length > 0 && (
               <Chips legend="Livret" name="livret" options={names.livrets} defaultValue={entry?.livret ?? names.livrets[0].id} />
+            )}
+            {kind === "deposit" && names.deposits.length > 0 && (
+              <Chips legend="Quelle caution" name="deposit" options={names.deposits} defaultValue={entry?.deposit ?? names.deposits[0].id} />
             )}
             {kind === "savings" && (
               <label className="flex cursor-pointer items-center gap-3 text-sm">
@@ -255,7 +285,7 @@ export function EntryDialog({
   );
 }
 
-/** One-choice chips (account, livret) sent as `name` with the form. */
+/** One-choice chips (account, livret, caution) sent as `name` with the form. */
 function Chips({ legend, name, options, defaultValue }: { legend: string; name: string; options: { id: string; name: string; emoji: string }[]; defaultValue: string }) {
   return (
     <fieldset className="grid gap-2">

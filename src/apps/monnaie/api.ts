@@ -1,10 +1,13 @@
 import { apiError, json, type ApiRoute } from "@/lib/api";
-import { byDateDesc, categoriesOf, getCategory, KIND_LABELS, MONTH_PATTERN, monthStats, signedAmount, type Categories, type CategoryTotal, type Entry } from "./money";
+import { byDateDesc, categoriesOf, depositStatuses, getCategory, KIND_LABELS, MONTH_PATTERN, monthStats, signedAmount, type Categories, type CategoryTotal, type Entry } from "./money";
 import { parseBankFile } from "./import/banks";
 import { BankFileError, decodeBankFile } from "./import/csv";
 import { planImport, resolveTarget, rowsAsSuggested } from "./import/plan";
 import {
+  addDeposit,
   addEntry,
+  deleteDeposit,
+  settleDeposit,
   addValuation,
   deleteValuation,
   deleteEntry,
@@ -43,7 +46,7 @@ export const api: ApiRoute[] = [
   {
     method: "GET",
     path: "entries",
-    description: "Lignes (revenus et dépenses), les plus récentes d'abord. Filtres : ?month=AAAA-MM, ?kind=income|expense|charge|savings|debt.",
+    description: "Lignes (revenus et dépenses), les plus récentes d'abord. Filtres : ?month=AAAA-MM, ?kind=income|expense|charge|savings|debt|deposit.",
     handler: async ({ url }) => {
       const month = url.searchParams.get("month");
       const kind = url.searchParams.get("kind");
@@ -61,7 +64,7 @@ export const api: ApiRoute[] = [
   {
     method: "POST",
     path: "entries",
-    description: "Ajoute une ligne. JSON : { kind (income|expense|charge|savings|debt), amount (centimes), label, category, date (AAAA-MM-JJ), note?, regret?, person? }. Livret : category depot ou retrait, passing: true si l'argent n'est pas à moi. Dépense ou charge : passagePart (centimes), la part payée avec de l'argent de passage, mise dans sa propre ligne. Dette : person requis, category dette, rembourse, pret ou recu.",
+    description: "Ajoute une ligne. JSON : { kind (income|expense|charge|savings|debt), amount (centimes), label, category, date (AAAA-MM-JJ), note?, regret?, person? }. Livret : category depot ou retrait, passing: true si l'argent n'est pas à moi. Dépense ou charge : passagePart (centimes), la part payée avec de l'argent de passage, mise dans sa propre ligne ; depositPart (centimes) et depositFor (id), la part qui était une caution. Caution : kind deposit, deposit (id), category versee ou rendue. Dette : person requis, category dette, rembourse, pret ou recu.",
     handler: async ({ request }) => {
       const body = await jsonBody(request);
       if (body instanceof Response) return body;
@@ -83,7 +86,7 @@ export const api: ApiRoute[] = [
   {
     method: "PATCH",
     path: "entries/:id",
-    description: "Modifie une ligne : seuls les champs envoyés changent (kind, amount en centimes, label, category, date, note, regret, person, passing), et passagePart sépare la part payée avec de l'argent de passage.",
+    description: "Modifie une ligne : seuls les champs envoyés changent (kind, amount en centimes, label, category, date, note, regret, person, passing, deposit), passagePart sépare la part payée avec de l'argent de passage, et depositPart + depositFor la part qui était une caution.",
     handler: async ({ request, params }) => {
       const body = await jsonBody(request);
       if (body instanceof Response) return body;
@@ -129,6 +132,57 @@ export const api: ApiRoute[] = [
   },
   {
     method: "GET",
+    path: "deposits",
+    description: "Cautions : versé, rendu, retenu, reste à récupérer (centimes), et leurs lignes.",
+    handler: async () => json(depositStatuses(await readLedger())),
+  },
+  {
+    method: "POST",
+    path: "deposits",
+    description: "Ajoute une caution. JSON : { name, emoji?, amount? (centimes), date?, account? }. Avec amount et date, ajoute aussi la ligne du versement ; sans, rattache une ligne existante (PATCH entries/:id).",
+    handler: async ({ request }) => {
+      const body = await jsonBody(request);
+      if (body instanceof Response) return body;
+      try {
+        return json(await addDeposit(body as Parameters<typeof addDeposit>[0]), { status: 201 });
+      } catch (error) {
+        if (error instanceof LedgerError) return apiError(400, error.message);
+        throw error;
+      }
+    },
+  },
+  {
+    method: "POST",
+    path: "deposits/:id/return",
+    description: "Note ce qui a été rendu et retenu. JSON : { returned?, kept? (centimes), date (AAAA-MM-JJ), account? }. Le retenu devient une charge, sans mouvement sur le compte.",
+    handler: async ({ request, params }) => {
+      const body = await jsonBody(request);
+      if (body instanceof Response) return body;
+      try {
+        await settleDeposit(params.id, body as Parameters<typeof settleDeposit>[1]);
+        return json(depositStatuses(await readLedger()).find((d) => d.id === params.id));
+      } catch (error) {
+        if (error instanceof LedgerError) return apiError(error.message === "Caution introuvable." ? 404 : 400, error.message);
+        throw error;
+      }
+    },
+  },
+  {
+    method: "DELETE",
+    path: "deposits/:id",
+    description: "Supprime une caution sans ligne.",
+    handler: async ({ params }) => {
+      try {
+        await deleteDeposit(params.id);
+        return new Response(null, { status: 204 });
+      } catch (error) {
+        if (error instanceof LedgerError) return apiError(400, error.message);
+        throw error;
+      }
+    },
+  },
+  {
+    method: "GET",
     path: "months/:month",
     description: "Bilan d'un mois : encaissé, charges, cramé, livret (net et solde), reste, budget, par catégorie.",
     handler: async ({ params }) => {
@@ -146,6 +200,7 @@ export const api: ApiRoute[] = [
         savingsBalance: stats.savingsBalance,
         accountBalance: stats.accountBalance,
         kept: stats.kept,
+        deposited: stats.deposited,
         left: stats.left,
         savingsRate: stats.savingsRate,
         budget: stats.budget,

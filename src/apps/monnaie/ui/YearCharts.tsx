@@ -322,8 +322,8 @@ export function AccountLevelsChart({
       values: levels[0].values.map((_, i) => (counted.every((l) => l.values[i] !== null) ? counted.reduce((n, l) => n + (l.values[i] ?? 0), 0) : null)),
     },
   ];
-  // Savings: the livrets and the business accounts, where money is kept. Everyday: the cards you pay with.
-  const isSavings = (a: (typeof accounts)[number]) => a.type === "livret" || !a.personal;
+  // Savings: the livrets, the cautions and the business accounts, where money is kept. Everyday: the cards you pay with.
+  const isSavings = (a: (typeof accounts)[number]) => a.type !== "courant" || !a.personal;
   const views = [
     { key: "all", label: "Tout", ids: accounts.map((a) => a.id) },
     // A closed account (empty for months) only shows in "Tout".

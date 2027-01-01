@@ -12,9 +12,11 @@ export type Cents = number;
  * transfer: money moved between two of my current accounts (`account` to `to`): neither spent nor earned.
  * passage: money that is not mine and only goes through (paid in advance by someone, spent for them later): the
  * account moves, no total counts it. A payment made partly with it is two lines: the "paye" part, and my own part.
+ * deposit: a caution (`deposit`) paid, or given back: still my money, held by someone else, so neither spent nor earned.
+ * What they keep of it is an expense or a charge with the same `deposit`: spent, without the account moving again.
  * Every line but a transfer happens on one current account, `account` (absent = the main one, MAIN_ACCOUNT).
  */
-export type Kind = "income" | "expense" | "charge" | "savings" | "debt" | "transfer" | "passage";
+export type Kind = "income" | "expense" | "charge" | "savings" | "debt" | "transfer" | "passage" | "deposit";
 
 export const KIND_LABELS: Record<Kind, string> = {
   income: "Revenu",
@@ -24,6 +26,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   debt: "Dette",
   transfer: "Virement interne",
   passage: "De passage",
+  deposit: "Caution",
 };
 
 export type Entry = {
@@ -49,6 +52,8 @@ export type Entry = {
   livret?: string;
   /** Savings transfer only: the money moved is not mine (see "passage"): the livret's balance moves, no total counts it. */
   passing?: boolean;
+  /** Deposit: the caution (Deposit id) paid or given back. Expense or charge: it was taken out of this caution. */
+  deposit?: string;
   /** Set when imported from the current-account export: identifies the bank operation, so it is never imported twice. */
   importId?: string;
   /** Set when matched with (or imported from) the other account's own export (livret, Revolut…): its operation id. */
@@ -100,6 +105,9 @@ export type SavingsAccount = {
   tracked?: boolean;
 };
 
+/** A caution (a flat, a rental…): what is still held is the sum of its lines (see depositStatuses). */
+export type Deposit = { id: string; name: string; emoji: string; createdAt: string };
+
 /** Value of a tracked livret at the end of a day, as reported to me. One per livret and per day. */
 export type Valuation = { id: string; livret: string; date: string; value: Cents; createdAt: string };
 
@@ -148,6 +156,7 @@ export type Ledger = {
   accounts: CurrentAccount[];
   savingsAccounts: SavingsAccount[];
   valuations: Valuation[];
+  deposits: Deposit[];
   /** Categories created by the user, next to the built-in ones. */
   customCategories: CustomCategory[];
   /** Monthly budget per plaisir category id (cents); absent = no budget. */
@@ -166,6 +175,7 @@ export const EMPTY_LEDGER: Ledger = {
   accounts: [],
   savingsAccounts: [],
   valuations: [],
+  deposits: [],
   customCategories: [],
   categoryBudgets: {},
   settings: { monthlyBudget: 0, savingsStart: 0 },
@@ -236,13 +246,18 @@ export const CATEGORIES: Categories = {
     { id: "recu", label: "Reçu d'avance", emoji: "📨" },
     { id: "paye", label: "Payé avec", emoji: "📤" },
   ],
+  deposit: [
+    { id: "versee", label: "Caution versée", emoji: "🔑" },
+    { id: "rendue", label: "Caution rendue", emoji: "🔓" },
+  ],
 };
 
-type Movement = Pick<Entry, "kind" | "amount" | "category">;
+type Movement = Pick<Entry, "kind" | "amount" | "category" | "deposit">;
 
 /**
- * Effect on the line's current account: money in is positive, money out negative, an IOU ("Je dois") 0. A transfer
- * stays between my accounts: 0 (see accountFlow for each side).
+ * Effect on the line's current account: money in is positive, money out negative, an IOU ("Je dois") or what is
+ * kept of a caution 0. A transfer stays between my accounts: 0 (see accountFlow for
+ * each side).
  */
 export function signedAmount(entry: Movement): Cents {
   if (entry.kind === "income") return entry.amount;
@@ -250,7 +265,35 @@ export function signedAmount(entry: Movement): Cents {
   if (entry.kind === "passage") return entry.category === "recu" ? entry.amount : -entry.amount;
   if (entry.kind === "savings") return entry.category === "retrait" ? entry.amount : entry.category === "depot" ? -entry.amount : 0;
   if (entry.kind === "debt") return entry.category === "dette" ? 0 : entry.category === "recu" ? entry.amount : -entry.amount;
-  return -entry.amount;
+  if (entry.kind === "deposit") return entry.category === "rendue" ? entry.amount : -entry.amount;
+  return entry.deposit ? 0 : -entry.amount;
+}
+
+/** Effect on the cautions held by others: paid is positive; given back, or kept by them, negative. */
+export function depositDelta(entry: Movement): Cents {
+  if (entry.kind === "deposit") return entry.category === "versee" ? entry.amount : -entry.amount;
+  return entry.deposit && (entry.kind === "expense" || entry.kind === "charge") ? -entry.amount : 0;
+}
+
+/** A caution with its lines (oldest first) and where its money is: paid = returned + kept + held (still to get back). */
+export type DepositStatus = Deposit & { paid: Cents; returned: Cents; kept: Cents; held: Cents; lines: Entry[] };
+
+/** Every caution, the ones with money still to get back first, then the most recent. */
+export function depositStatuses(ledger: Pick<Ledger, "entries" | "deposits">): DepositStatus[] {
+  return ledger.deposits
+    .map((deposit) => {
+      const lines = ledger.entries.filter((e) => e.deposit === deposit.id && depositDelta(e)).sort((a, b) => byDateDesc(b, a));
+      const total = (test: (e: Entry) => boolean) => lines.reduce((n, e) => (test(e) ? n + e.amount : n), 0);
+      return {
+        ...deposit,
+        lines,
+        paid: total((e) => e.category === "versee" && e.kind === "deposit"),
+        returned: total((e) => e.category === "rendue" && e.kind === "deposit"),
+        kept: total((e) => e.kind !== "deposit"),
+        held: lines.reduce((n, e) => n + depositDelta(e), 0),
+      };
+    })
+    .sort((a, b) => Number(b.held !== 0) - Number(a.held !== 0) || (b.lines[0]?.date ?? b.createdAt).localeCompare(a.lines[0]?.date ?? a.createdAt));
 }
 
 /** What is still owed, per person: `iOwe` (I owe them) and `owesMe` (they owe me), never below 0. */
@@ -294,26 +337,29 @@ export function accountFlow(entry: Movement & Pick<Entry, "account" | "to">, acc
   return accountOf(entry) === accountId ? signedAmount(entry) : 0;
 }
 
-/** Names of the accounts and livrets, to label and edit the lines; `held`: see heldForOthers. */
-export type AccountNames = { accounts: CurrentAccount[]; livrets: SavingsAccount[]; held: Cents };
+/** Names of the accounts, livrets and cautions, to label and edit the lines; `held`: see heldForOthers. */
+export type AccountNames = { accounts: CurrentAccount[]; livrets: SavingsAccount[]; deposits: Deposit[]; held: Cents };
 
-export const accountNamesOf = (ledger: Pick<Ledger, "accounts" | "savingsAccounts" | "entries">): AccountNames => ({
+export const accountNamesOf = (ledger: Pick<Ledger, "accounts" | "savingsAccounts" | "deposits" | "entries">): AccountNames => ({
   accounts: currentAccounts(ledger),
   livrets: ledger.savingsAccounts,
+  deposits: ledger.deposits,
   held: heldForOthers(ledger.entries),
 });
 
 /**
  * "Vers le livret · Livret A", "Revolut → Compte courant", "Courses · Revolut": the category of a line, with its
- * livret, the two accounts of a transfer, or its account when it is not the main one.
+ * livret or its caution, the two accounts of a transfer, or its account when it is not the main one.
  */
-export const lineCategoryLabel = (entry: Pick<Entry, "kind" | "category" | "account" | "to" | "livret" | "passing">, categories: Categories, names: AccountNames) => {
+export const lineCategoryLabel = (entry: Pick<Entry, "kind" | "category" | "account" | "to" | "livret" | "passing" | "deposit">, categories: Categories, names: AccountNames) => {
   const name = (id: string | undefined) => names.accounts.find((a) => a.id === (id ?? MAIN_ACCOUNT.id))?.name ?? "?";
   if (entry.kind === "transfer") return `${name(entry.account)} → ${name(entry.to)}`;
   const label = getCategory(entry.kind, entry.category, categories).label;
   const parts = [label];
   const livret = entry.kind === "savings" && names.livrets.find((a) => a.id === entry.livret);
   if (livret) parts.push(livret.name);
+  const deposit = entry.deposit && names.deposits.find((d) => d.id === entry.deposit);
+  if (deposit) parts.push(entry.kind === "deposit" ? deposit.name : `retenu sur ${deposit.name}`);
   if (entry.passing) parts.push("de passage");
   if (accountOf(entry) !== MAIN_ACCOUNT.id) parts.push(name(entry.account));
   return parts.join(" · ");
@@ -501,7 +547,9 @@ export type MonthStats = {
   debtFlow: Cents;
   /** What was kept of the month's income, wherever it went: income - charges - spent + debtFlow. */
   kept: Cents;
-  /** The part of `kept` left on the current account: kept - saved (not the account balance). */
+  /** Put in cautions, net of what came back or was kept: still mine, but not on an account. */
+  deposited: Cents;
+  /** The part of `kept` left on the current account: kept - saved - deposited (not the account balance). */
   left: Cents;
   /** Real current-account balance at the end of the month, null without any balance checkpoint. */
   accountBalance: Cents | null;
@@ -545,7 +593,8 @@ export function monthStats(ledger: Ledger, month: string): MonthStats {
   const interest = entries.reduce((n, e) => n + interestDelta(e), 0);
   const debtFlow = entries.reduce((n, e) => (e.kind === "debt" ? n + signedAmount(e) : n), 0);
   const kept = income - charges - spent + debtFlow;
-  const left = kept - saved;
+  const deposited = entries.reduce((n, e) => n + depositDelta(e), 0);
+  const left = kept - saved - deposited;
   const lastDay = `${month}-${String(daysInMonth(month)).padStart(2, "0")}`;
   const accountBalance = accountBalanceAt(ledger, lastDay);
 
@@ -568,6 +617,7 @@ export function monthStats(ledger: Ledger, month: string): MonthStats {
     accountBalance,
     debtFlow,
     kept,
+    deposited,
     left,
     savingsRate: income > 0 ? saved / income : null,
     budget: ledger.settings.monthlyBudget,
@@ -588,6 +638,7 @@ export type YearStats = {
   saved: Cents;
   regret: Cents;
   kept: Cents;
+  deposited: Cents;
   left: Cents;
   byCategory: CategoryTotal[];
   chargesByCategory: CategoryTotal[];
@@ -605,6 +656,7 @@ export function yearStats(ledger: Ledger, year: number): YearStats {
     saved: months.reduce((n, m) => n + m.saved, 0),
     regret: months.reduce((n, m) => n + m.regret, 0),
     kept: months.reduce((n, m) => n + m.kept, 0),
+    deposited: months.reduce((n, m) => n + m.deposited, 0),
     left: months.reduce((n, m) => n + m.left, 0),
     byCategory: totals(mine, "expense", categoriesOf(ledger)),
     chargesByCategory: totals(mine, "charge", categoriesOf(ledger)),
@@ -654,7 +706,8 @@ export type AccountLevels = {
   id: string;
   name: string;
   emoji: string;
-  type: "courant" | "livret";
+  /** caution: all the cautions together, a single level. */
+  type: "courant" | "livret" | "caution";
   personal: boolean;
   /** Empty and without any line for 6 months: an account that was closed. */
   closed: boolean;
@@ -667,8 +720,8 @@ export type AccountLevels = {
 
 /**
  * The level of every account at the end of each month of `months` ("YYYY-MM", in order): the main current account
- * (from the balance checkpoints), the other current accounts (sum of their lines), each livret, and the savings
- * not attributed to a livret when there are some. Months after `today` are null.
+ * (from the balance checkpoints), the other current accounts (sum of their lines), each livret, the savings
+ * not attributed to a livret when there are some, and the cautions still held by others. Months after `today` are null.
  */
 export function accountLevels(ledger: Ledger, months: string[], today: string): AccountLevels[] {
   // The current month stops at today; later months are unknown.
@@ -717,6 +770,11 @@ export function levelsAt(ledger: Ledger, dates: (string | null)[], today: string
   ];
   const loose = at((date) => ledger.settings.savingsStart + livretBalanceAt(ledger, "", date));
   if (loose.some((v) => v)) levels.push({ id: "", name: "Épargne sans livret", emoji: "🪙", type: "livret", personal: true, closed: false, values: loose, passing: passing("", true) });
+  if (ledger.deposits.length) {
+    const held = (date: string) => ledger.entries.reduce((n, e) => (e.date <= date ? n + depositDelta(e) : n), 0);
+    const recent = ledger.entries.some((e) => depositDelta(e) && e.date >= sixMonthsAgo);
+    levels.push({ id: "cautions", name: "Cautions", emoji: "🔑", type: "caution", personal: true, closed: held(today) === 0 && !recent, values: at(held), passing: dates.map(() => 0) });
+  }
   return levels.sort((a, b) => Number(!!a.tracked) - Number(!!b.tracked));
 }
 

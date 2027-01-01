@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
-import { amountInput, CUSTOMIZABLE_KINDS, type Categories, type Category, type Kind, type Settings } from "../money";
-import { createCategory, createCheckpoint, createCurrentAccount, createSavingsAccount, createValuation, updateCategoryBudgets, createGoal, createRecurring, moveMoney, removeGoal, restoreBackup, updateSettings, type FormState } from "../server/actions";
+import { amountInput, CUSTOMIZABLE_KINDS, MAIN_ACCOUNT, type Categories, type Category, type CurrentAccount, type Kind, type Settings } from "../money";
+import { createCategory, createCheckpoint, createCurrentAccount, createDeposit, returnDeposit, createSavingsAccount, createValuation, updateCategoryBudgets, createGoal, createRecurring, moveMoney, removeGoal, restoreBackup, updateSettings, type FormState } from "../server/actions";
 import { Icon } from "./icons";
 import { buttonClass, squareClass } from "./kit";
 import { categoryOptions, kindOptions, Picker } from "./Picker";
@@ -129,8 +129,8 @@ export function SettingsForm({ settings }: { settings: Settings }) {
 }
 
 export function RecurringForm({ categories }: { categories: Categories }) {
-  // Debts are one-off (they need a person), transfers stay between my accounts: not offered as recurring.
-  const [kind, setKind] = useState<Exclude<Kind, "debt" | "transfer" | "passage">>("income");
+  // Debts and cautions are one-off, transfers stay between my accounts: not offered as recurring.
+  const [kind, setKind] = useState<Exclude<Kind, "debt" | "transfer" | "passage" | "deposit">>("income");
   const [category, setCategory] = useState(categories.income[0].id);
   return (
     <ActionForm action={createRecurring} className="grid gap-4 sm:grid-cols-2">
@@ -143,7 +143,7 @@ export function RecurringForm({ categories }: { categories: Categories }) {
               name="kind"
               value={kind}
               onChange={(v) => {
-                setKind(v as Exclude<Kind, "debt" | "transfer" | "passage">);
+                setKind(v as Exclude<Kind, "debt" | "transfer" | "passage" | "deposit">);
                 setCategory(categories[v as Kind][0].id);
               }}
               options={kindOptions(["income", "charge", "savings", "expense"])}
@@ -338,6 +338,82 @@ export function ValuationForm({ livret, today }: { livret: string; today: string
           </label>
           <button disabled={pending} className={`${buttonClass()} col-span-2 sm:col-span-1`}>
             Pointer
+          </button>
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+/** The account the money left or came back on; nothing to choose with a single one. */
+function AccountField({ label, accounts }: { label: string; accounts: CurrentAccount[] }) {
+  const [account, setAccount] = useState(MAIN_ACCOUNT.id);
+  if (accounts.length < 2) return null;
+  return (
+    <div className={labelClass}>
+      {label}
+      <Picker ariaLabel={label} name="account" value={account} onChange={setAccount} options={accounts.map((a) => ({ value: a.id, label: a.name, emoji: a.emoji }))} />
+    </div>
+  );
+}
+
+/** A new caution. `today` is YYYY-MM-DD. */
+export function DepositForm({ accounts, today }: { accounts: CurrentAccount[]; today: string }) {
+  return (
+    <ActionForm action={createDeposit} className="grid grid-cols-2 content-start items-end gap-3">
+      {(pending) => (
+        <>
+          <label className={`${labelClass} col-span-2`}>
+            Pour quoi
+            <input name="name" required maxLength={40} placeholder="Appart rue des Lilas" />
+          </label>
+          <label className={labelClass}>
+            Montant (€)
+            <input name="amount" inputMode="decimal" placeholder="600" className="min-w-0" />
+          </label>
+          <label className={labelClass}>
+            Versée le
+            <input type="date" name="date" required defaultValue={today} className="min-w-0" />
+          </label>
+          <div className="col-span-2">
+            <AccountField label="Depuis" accounts={accounts} />
+          </div>
+          <p className="col-span-2 text-[0.8125rem] text-[var(--mn-muted)]">
+            Le paiement est déjà dans tes lignes ? Laisse le montant vide, puis ouvre sa ligne : type Caution, ou « Dont caution » s&apos;il y avait aussi un loyer.
+          </p>
+          <button disabled={pending} className={`${buttonClass()} col-span-2`}>
+            Ajouter la caution
+          </button>
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+/** What came back of a caution and what was kept, at a date. */
+export function DepositReturnForm({ id, held, accounts, today }: { id: string; /** Still to get back, in cents. */ held: number; accounts: CurrentAccount[]; today: string }) {
+  return (
+    <ActionForm action={returnDeposit.bind(null, id)} className="grid grid-cols-2 items-end gap-3">
+      {(pending) => (
+        <>
+          <label className={labelClass}>
+            Rendu (€)
+            <input name="returned" inputMode="decimal" placeholder={amountInput(held)} className="min-w-0" />
+          </label>
+          <label className={labelClass}>
+            Retenu (€)
+            <input name="kept" inputMode="decimal" placeholder="0" className="min-w-0" />
+          </label>
+          <label className={labelClass}>
+            Le
+            <input type="date" name="date" required defaultValue={today} className="min-w-0" />
+          </label>
+          <AccountField label="Sur" accounts={accounts} />
+          <p className="col-span-2 text-[0.8125rem] text-[var(--mn-muted)]">
+            Le retenu compte comme une charge, sans toucher ton compte. Le virement est déjà dans tes lignes ? Ouvre-le et choisis le type Caution, puis note ici seulement le retenu.
+          </p>
+          <button disabled={pending} className={`${buttonClass()} col-span-2`}>
+            Enregistrer
           </button>
         </>
       )}

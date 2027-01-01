@@ -1,5 +1,10 @@
 import {
   accountFlow,
+  accountNamesOf,
+  categoriesOf,
+  currentAccounts,
+  depositDelta,
+  depositStatuses,
   dayMonth,
   daysInMonth,
   formatDay,
@@ -15,12 +20,14 @@ import {
   transferDelta,
   valuationSteps,
   type Cents,
+  type DepositStatus,
   type Entry,
   type Ledger,
   type SavingsAccount,
 } from "../money";
-import { removeValuation, showMonth } from "../server/actions";
-import { ValuationForm } from "./forms";
+import { removeDeposit, removeValuation, showMonth } from "../server/actions";
+import { EntryDialog } from "./EntryDialog";
+import { DepositForm, DepositReturnForm, ValuationForm } from "./forms";
 import { Icon } from "./icons";
 import { Delta, Panel, PanelTitle, squareClass, Tag, Tile, Tiles } from "./kit";
 import { ActionButton, AnimatedMoney } from "./motion";
@@ -172,6 +179,8 @@ export function SavingsView({ ledger, month, today }: { ledger: Ledger; month: s
           </>
         )}
 
+        <DepositsPanel ledger={ledger} today={today} />
+
         {tracked.map((a) => (
           <TrackedPanel key={a.id} account={a} ledger={ledger} today={today} />
         ))}
@@ -179,6 +188,93 @@ export function SavingsView({ ledger, month, today }: { ledger: Ledger; month: s
     </Screen>
   );
 }
+
+/** The cautions, whatever the month: what is still to get back, and what each one became. */
+function DepositsPanel({ ledger, today }: { ledger: Ledger; today: string }) {
+  const deposits = depositStatuses(ledger);
+  const accounts = currentAccounts(ledger);
+  const held = deposits.reduce((n, d) => n + d.held, 0);
+  return (
+    <Panel id="cautions" className="scroll-mt-28">
+      <PanelTitle aside={<Tag>{held > 0 ? "aujourd'hui, en plus de ton épargne" : "rien à récupérer"}</Tag>}>Cautions</PanelTitle>
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div>
+          {deposits.length ? (
+            <>
+              <p className="mb-5 flex flex-wrap items-baseline gap-3">
+                <span className="mn-display text-3xl">{formatMoney(held)}</span>
+                <span className="mn-label">à récupérer</span>
+              </p>
+              <ul className="grid gap-2.5">
+                {deposits.map((d) => (
+                  <li key={d.id} className="mn-inset px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <span aria-hidden>{d.emoji}</span>
+                      <span className="min-w-0 flex-1">
+                        <b className="block truncate text-[var(--mn-text)]">{d.name}</b>
+                        <span className="mn-label block">{statusOf(d)}</span>
+                      </span>
+                      <span className="mn-display">{formatMoney(d.held)}</span>
+                      {!d.lines.length && (
+                        <ActionButton action={removeDeposit.bind(null, d.id)} className={squareClass()} label={`Supprimer la caution ${d.name}`} title="Supprimer">
+                          <Icon name="close" size={16} />
+                        </ActionButton>
+                      )}
+                    </div>
+                    {d.lines.length > 0 && (
+                      <ul className="mt-2 divide-y divide-[var(--mn-line)] border-t border-[var(--mn-line)] text-sm">
+                        {d.lines.map((e) => (
+                          <li key={e.id} className="flex py-1.5">
+                            <EntryDialog
+                              entry={e}
+                              defaultDate={e.date}
+                              categories={categoriesOf(ledger)}
+                              names={accountNamesOf(ledger)}
+                              trigger={
+                                <span className="flex cursor-pointer gap-3 hover:text-[var(--mn-text)]">
+                                  <span className="flex-1">
+                                    {e.kind !== "deposit" ? "Retenu" : e.category === "versee" ? "Versée" : "Rendu"} le {dayMonth(e.date)} {e.date.slice(0, 4)}
+                                  </span>
+                                  <span className="tabular-nums">{formatSigned(depositDelta(e))}</span>
+                                </span>
+                              }
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {d.held > 0 && (
+                      <details className="mt-2 border-t border-[var(--mn-line)] pt-2">
+                        <summary className="cursor-pointer text-sm font-semibold text-[var(--mn-text)]">Je l&apos;ai récupérée</summary>
+                        <div className="pt-3">
+                          <DepositReturnForm id={d.id} held={d.held} accounts={accounts} today={today} />
+                        </div>
+                      </details>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="text-sm text-[var(--mn-muted)]">Une caution reste ton argent, même chez un proprio : elle compte dans ton total, jamais dans tes dépenses, sauf la part qu&apos;on te retient.</p>
+          )}
+        </div>
+        <DepositForm accounts={accounts} today={today} />
+      </div>
+    </Panel>
+  );
+}
+
+const statusOf = (d: DepositStatus) =>
+  !d.lines.length
+    ? "aucune ligne rattachée"
+    : d.held > 0
+      ? d.returned || d.kept
+        ? `reste à récupérer sur ${formatMoney(d.paid)}`
+        : "à récupérer"
+      : d.kept
+        ? `${formatMoney(d.returned)} rendus, ${formatMoney(d.kept)} retenus`
+        : "rendue en entier";
 
 /** A livret whose value is reported to me: its curve, a form for the next value, and every value so far. */
 function TrackedPanel({ account, ledger, today }: { account: SavingsAccount; ledger: Ledger; today: string }) {

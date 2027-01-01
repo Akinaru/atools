@@ -70,6 +70,7 @@ export function YearView({ ledger, year, today }: { ledger: Ledger; year: number
             debtFlow: stats.months.reduce((n, m) => n + m.debtFlow, 0),
             kept: stats.kept,
             saved: stats.saved,
+            deposited: stats.deposited,
             left: stats.left,
             people: [...people].map(([person, flow]) => ({ person, flow })).filter((p) => p.flow).sort((a, b) => Math.abs(b.flow) - Math.abs(a.flow)),
             held: heldForOthers(mine.entries.filter((e) => e.date <= `${year}-12-31`)),

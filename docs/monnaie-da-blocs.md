@@ -5,7 +5,7 @@
 **La page du mois répond d'abord à une question** : « ce mois-ci, je suis en positif ou en négatif ? »
 
 1. Le bilan, en géant, vert ou rouge : livrets et comptes courants réunis.
-2. Où est cet argent : bilan = livrets + comptes courants. Un virement vers un livret ne change donc pas le bilan.
+2. Où est cet argent : bilan = livrets + comptes courants. Un virement vers un livret ne change donc pas le bilan. Une caution versée ou rendue non plus : le mois où elle bouge, elle a sa propre tuile, grise.
 3. Pourquoi, en plus petit : entré − charges − plaisir ± dettes et avances ± virements avec tes autres comptes = bilan. Chaque tuile de l'étape 2 choisit les comptes qu'elle additionne.
 
 Tous ces montants portent leur signe. L'argent de passage (reçu pour quelqu'un), le compte pro et les valeurs notées à la main (Bot) restent dehors.

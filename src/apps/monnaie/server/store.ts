@@ -12,6 +12,8 @@ import {
   type Entry,
   type Categories,
   type Checkpoint,
+  type Deposit,
+  depositStatuses,
   type CustomCategory,
   type Goal,
   type ImportRule,
@@ -60,6 +62,7 @@ export async function readLedger(): Promise<Ledger> {
       accounts: data.accounts ?? [],
       savingsAccounts: data.savingsAccounts ?? [],
       valuations: data.valuations ?? [],
+      deposits: data.deposits ?? [],
       customCategories: data.customCategories ?? [],
       categoryBudgets: data.categoryBudgets ?? {},
       // Only known settings: older files also had a single "fixedCosts" amount, now real "charge" entries.
@@ -97,7 +100,7 @@ function update<T>(change: (ledger: Ledger) => T): Promise<T> {
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
 function checkKind(value: unknown): Kind {
-  if (typeof value !== "string" || !Object.hasOwn(CATEGORIES, value)) throw new LedgerError("Type invalide (income, expense, charge, savings, debt, transfer ou passage).");
+  if (typeof value !== "string" || !Object.hasOwn(CATEGORIES, value)) throw new LedgerError("Type invalide (income, expense, charge, savings, debt, transfer, passage ou deposit).");
   return value as Kind;
 }
 
@@ -140,6 +143,11 @@ export type EntryInput = {
   passing?: unknown;
   /** Expense or charge: the part (cents) paid with money held for someone, split off into its own "passage" line. */
   passagePart?: unknown;
+  /** Deposit: the caution's id. Expense or charge: taken out of this caution, the account does not move. */
+  deposit?: unknown;
+  /** Expense or charge: the part (cents) that was a caution, split off into its own line of the caution `depositFor`. */
+  depositPart?: unknown;
+  depositFor?: unknown;
 };
 
 /** Validates a line against the ledger's categories and savings accounts. */
@@ -156,6 +164,9 @@ function checkEntry(input: EntryInput, ledger: Ledger, categories: Categories = 
   if (kind === "transfer" && (!known(to) || to === (account || MAIN_ACCOUNT.id))) throw new LedgerError("Choisis deux comptes différents.");
   const livret = kind === "savings" ? text(input.livret, 60) : "";
   if (livret && !ledger.savingsAccounts.some((a) => a.id === livret)) throw new LedgerError("Livret inconnu.");
+  const deposit = ["deposit", "expense", "charge"].includes(kind) ? text(input.deposit, 60) : "";
+  if (kind === "deposit" && !deposit) throw new LedgerError("Quelle caution ? Crée-la d'abord dans la page Épargne.");
+  if (deposit && !ledger.deposits.some((d) => d.id === deposit)) throw new LedgerError("Caution inconnue.");
   return {
     kind,
     amount: checkAmount(input.amount),
@@ -168,23 +179,31 @@ function checkEntry(input: EntryInput, ledger: Ledger, categories: Categories = 
     account: account && account !== MAIN_ACCOUNT.id ? account : undefined,
     to: to || undefined,
     livret: livret || undefined,
+    deposit: deposit || undefined,
     pending: input.pending === true || undefined,
     passing: (kind === "savings" && input.category !== "interets" && input.passing === true) || undefined,
   };
 }
 
-/** Takes the part paid with money held for someone out of a payment: `entry` keeps what I really spent. */
-function splitPassage(ledger: Ledger, entry: Entry, part: unknown) {
+/** Takes out of a payment the parts I did not spend (money held for someone, a caution): `entry` keeps the rest. */
+function splitPayment(ledger: Ledger, entry: Entry, input: Partial<EntryInput>) {
+  splitPart(ledger, entry, input.passagePart, { kind: "passage", category: "paye" }, "de passage");
+  if (!input.depositPart) return;
+  const deposit = ledger.deposits.find((d) => d.id === input.depositFor);
+  if (!deposit) throw new LedgerError("Choisis la caution de cette part.");
+  splitPart(ledger, entry, input.depositPart, { kind: "deposit", category: "versee", deposit: deposit.id }, "caution");
+}
+
+function splitPart(ledger: Ledger, entry: Entry, part: unknown, into: Pick<Entry, "kind" | "category" | "deposit">, name: string) {
   if (part === undefined || part === 0) return;
-  if (entry.kind !== "expense" && entry.kind !== "charge") throw new LedgerError("Seule une dépense ou une charge peut être payée avec de l'argent de passage.");
-  if (entry.pending) throw new LedgerError("Paiement encore en cours : attends son import pour séparer l'argent de passage.");
+  if ((entry.kind !== "expense" && entry.kind !== "charge") || entry.deposit) throw new LedgerError(`Seul un paiement (dépense ou charge) peut avoir une part ${name}.`);
+  if (entry.pending) throw new LedgerError(`Paiement encore en cours : attends son import pour séparer la part ${name}.`);
   const amount = checkAmount(part);
-  if (amount >= entry.amount) throw new LedgerError("La part de passage doit être plus petite que le montant. Si tout est de passage, choisis le type « De passage ».");
+  if (amount >= entry.amount) throw new LedgerError(`La part ${name} doit être plus petite que le montant. Si elle est tout le paiement, change plutôt le type de la ligne.`);
   entry.amount -= amount;
   ledger.entries.push({
     id: randomUUID(),
-    kind: "passage",
-    category: "paye",
+    ...into,
     amount,
     label: entry.label,
     date: entry.date,
@@ -203,7 +222,7 @@ export function addEntry(input: EntryInput): Promise<Entry> {
     const checked = checkEntry(input, ledger);
     const entry: Entry = { id: randomUUID(), ...checked, createdAt: new Date().toISOString() };
     ledger.entries.push(entry);
-    splitPassage(ledger, entry, input.passagePart);
+    splitPayment(ledger, entry, input);
     return entry;
   });
 }
@@ -216,7 +235,7 @@ export function editEntry(id: string, input: EntryInput): Promise<Entry> {
     // A date changed by hand no longer matches the bank's booking day.
     if (checked.date !== entry.date) delete entry.bookedDate;
     Object.assign(entry, checked);
-    splitPassage(ledger, entry, input.passagePart);
+    splitPayment(ledger, entry, input);
     return entry;
   });
 }
@@ -226,13 +245,13 @@ export function patchEntry(id: string, patch: Partial<EntryInput>): Promise<Entr
   return update((ledger) => {
     const entry = ledger.entries.find((e) => e.id === id);
     if (!entry) throw new LedgerError("Ligne introuvable.");
-    const fields = ["kind", "amount", "label", "category", "date", "note", "regret", "person", "account", "to", "livret", "pending", "passing"] as const;
+    const fields = ["kind", "amount", "label", "category", "date", "note", "regret", "person", "account", "to", "livret", "pending", "passing", "deposit"] as const;
     const input: EntryInput = { ...entry };
     for (const key of fields) if (key in patch) input[key] = patch[key];
     const checked = checkEntry(input, ledger);
     if (checked.date !== entry.date) delete entry.bookedDate;
     Object.assign(entry, checked);
-    splitPassage(ledger, entry, patch.passagePart);
+    splitPayment(ledger, entry, patch);
     return entry;
   });
 }
@@ -323,7 +342,7 @@ export function deleteEntry(id: string): Promise<boolean> {
 
 export function addRecurring(input: { kind: unknown; amount: unknown; label: unknown; category: unknown; day: unknown }): Promise<Recurring> {
   const kind = checkKind(input.kind);
-  if (kind === "debt") throw new LedgerError("Une dette ne peut pas être récurrente.");
+  if (kind === "debt" || kind === "deposit") throw new LedgerError("Une dette ou une caution ne peut pas être récurrente.");
   const day = input.day;
   if (typeof day !== "number" || !Number.isInteger(day) || day < 1 || day > 28) throw new LedgerError("Jour invalide (1 à 28).");
   const amount = checkAmount(input.amount);
@@ -509,8 +528,8 @@ export function applyImport(target: { type: "account" | "livret"; id: string }, 
           additions.push({ id: randomUUID(), ...entry, ...ids, bankLabel, bookedDate, createdAt: now });
         }
         result.added++;
-        // Money passing through is a one-off: the next cheque is not.
-        if (match && entry.kind !== "passage") {
+        // Money passing through and cautions are one-offs: the next cheque is not.
+        if (match && entry.kind !== "passage" && !entry.deposit) {
           const other = entry.kind === "transfer" ? (accountOf(entry) === target.id ? entry.to : accountOf(entry)) : undefined;
           learned.push({ match, kind: entry.kind, category: entry.category, label: entry.label, person: entry.person, account: other, via });
         }
@@ -591,6 +610,53 @@ export function deleteValuation(id: string): Promise<boolean> {
     const before = ledger.valuations.length;
     ledger.valuations = ledger.valuations.filter((v) => v.id !== id);
     return ledger.valuations.length < before;
+  });
+}
+
+// --- Cautions ---
+
+/** Adds a caution; with an amount, also the line that paid it (without one, its line is already there: give it its type). */
+export function addDeposit(input: { name: unknown; emoji?: unknown; amount?: unknown; date?: unknown; account?: unknown }): Promise<Deposit> {
+  const name = text(input.name, 40);
+  if (!name) throw new LedgerError("Donne un nom à la caution.");
+  return update((ledger) => {
+    if (ledger.deposits.some((d) => d.name.toLowerCase() === name.toLowerCase())) throw new LedgerError("Cette caution existe déjà.");
+    const now = new Date().toISOString();
+    const deposit: Deposit = { id: `d-${randomUUID()}`, name, emoji: [...text(input.emoji, 16)].slice(0, 2).join("") || "🔑", createdAt: now };
+    ledger.deposits.push(deposit);
+    if (input.amount !== undefined) {
+      const line = { kind: "deposit", category: "versee", deposit: deposit.id, label: `Caution ${name}`, amount: input.amount, date: input.date, account: input.account };
+      ledger.entries.push({ id: randomUUID(), ...checkEntry(line, ledger), createdAt: now });
+    }
+    return deposit;
+  });
+}
+
+/**
+ * Records the end of a caution, whole or in part: what came back on `account`, and what they kept, which is a charge.
+ * Nothing more than what they still hold.
+ */
+export function settleDeposit(id: string, input: { returned?: unknown; kept?: unknown; date: unknown; account?: unknown }): Promise<void> {
+  const returned = input.returned ? checkAmount(input.returned) : 0;
+  const kept = input.kept ? checkAmount(input.kept) : 0;
+  if (!returned && !kept) throw new LedgerError("Note ce qui a été rendu, ou retenu.");
+  return update((ledger) => {
+    const deposit = depositStatuses(ledger).find((d) => d.id === id);
+    if (!deposit) throw new LedgerError("Caution introuvable.");
+    if (returned + kept > deposit.held) throw new LedgerError("C'est plus que ce qu'il reste à récupérer sur cette caution.");
+    const now = new Date().toISOString();
+    const add = (line: Pick<EntryInput, "kind" | "category" | "label" | "amount">) =>
+      ledger.entries.push({ id: randomUUID(), ...checkEntry({ ...line, deposit: id, date: input.date, account: input.account }, ledger), createdAt: now });
+    if (returned) add({ kind: "deposit", category: "rendue", label: `Caution ${deposit.name}`, amount: returned });
+    if (kept) add({ kind: "charge", category: "autre", label: `Retenue sur caution ${deposit.name}`, amount: kept });
+  });
+}
+
+/** Deletes a caution that has no line left (its lines would lose where the money is). */
+export function deleteDeposit(id: string): Promise<void> {
+  return update((ledger) => {
+    if (ledger.entries.some((e) => e.deposit === id)) throw new LedgerError("Cette caution a encore des lignes : supprime-les ou change leur type d'abord.");
+    ledger.deposits = ledger.deposits.filter((d) => d.id !== id);
   });
 }
 

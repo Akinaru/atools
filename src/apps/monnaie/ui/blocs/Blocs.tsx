@@ -29,7 +29,7 @@ const whole = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR
 const round = (cents: Cents) => whole.format(Math.abs(cents) / 100);
 /** The balance is green or red; what is on the accounts or came in has no colour of its own. */
 const hue = (bucket: Bucket, minus = false) => {
-  const ink = bucket === "total" ? "reste" : bucket === "reste" || bucket === "entre" || bucket === "autres" || bucket === "passage" ? "neutre" : bucket;
+  const ink = bucket === "total" ? "reste" : bucket === "caution" ? "dette" : bucket === "reste" || bucket === "entre" || bucket === "autres" || bucket === "passage" ? "neutre" : bucket;
   return { "--hue": bucket === "total" && minus ? "var(--mn-red)" : `var(--b-${ink})`, "--tile": bucket === "total" && minus ? "var(--t-moins)" : `var(--t-${ink})` } as CSSProperties;
 };
 /** The views that take every line in. */
@@ -37,7 +37,7 @@ const isWhole = (bucket: Bucket) => bucket === "total" || bucket === "reste";
 const isSameMonth = (month: string, date: string) => date.startsWith(month);
 const spentAt = (f: Flow, d: number) => f.totals[d].plaisir + f.totals[d].charges;
 
-type Account = { id: string; name: string; emoji: string; type: "courant" | "livret"; /** Can be counted in the month. */ countable: boolean; tracked?: boolean; /** End of the month before the first one shown, then of each month. */ values: (Cents | null)[]; /** The same without the money that is not mine, each payment on the day I paid: what the changes come from. */ mine: Cents[]; /** Paid but not debited yet at those dates (negative). */ late: Cents[] };
+type Account = { id: string; name: string; emoji: string; type: "courant" | "livret" | "caution"; /** Can be counted in the month. */ countable: boolean; tracked?: boolean; /** End of the month before the first one shown, then of each month. */ values: (Cents | null)[]; /** The same without the money that is not mine, each payment on the day I paid: what the changes come from. */ mine: Cents[]; /** Paid but not debited yet at those dates (negative). */ late: Cents[] };
 type Tracked = { id: string; name: string; emoji: string; points: { date: string; value: Cents; change: Cents }[] };
 
 export function Blocs({
@@ -146,7 +146,7 @@ export function Blocs({
     setEnd(null);
     setCategory(null);
     setPeek(null);
-    if ((bucket === "dette" || bucket === "autres" || bucket === "passage") && !flows.get(to)!.totals.at(-1)![bucket]) setBucket("total");
+    if ((bucket === "caution" || bucket === "dette" || bucket === "autres" || bucket === "passage") && !flows.get(to)!.totals.at(-1)![bucket]) setBucket("total");
   };
 
   const onArrow = useEffectEvent((event: KeyboardEvent) => {
@@ -340,7 +340,7 @@ function Card({ title, aside, children, className = "", style }: { title: ReactN
 }
 
 /**
- * First how the month ends, livrets and current accounts together, and where that money is; then, smaller, why.
+ * First how the month ends, livrets, current accounts and cautions together, and where that money is; then, smaller, why.
  * The chosen one drives the rest of the page.
  */
 function Tiles({ accounts, counted, onCount, at, budget, flow, past, day, now, open, bucket, live, onChoose }: { accounts: Account[]; counted: Counted; onCount: (ids: string[]) => void; /** Index of the balances at the end of what is shown, null for an earlier day. */ at: number | null; budget: Cents; flow: Flow; past: Flow[]; day: number; now: Flow["totals"][number]; open: boolean; bucket: Bucket; live: boolean; onChoose: (bucket: Bucket) => void }) {
@@ -365,9 +365,10 @@ function Tiles({ accounts, counted, onCount, at, budget, flow, past, day, now, o
   };
   const livrets = side("livret");
   const courants = side("courant");
+  const cautions = flow.totals.at(-1)!.caution !== 0;
   return (
     <div role="tablist" aria-label="L'argent du mois">
-      <div className="bl-sum">
+      <div className="bl-sum" data-cautions={cautions ? "" : undefined}>
         <button {...tab("total")} className="bl-tile" data-lead="" style={hue("total", minus)}>
           <span className="bl-tile-name">
             Bilan {/^[ao]/.test(monthName(flow.month)) ? "d'" : "de "}
@@ -395,6 +396,16 @@ function Tiles({ accounts, counted, onCount, at, budget, flow, past, day, now, o
         </button>
         {courants.choice}
         </div>
+        {cautions && (
+          <>
+            <span aria-hidden>+</span>
+            <button {...tab("caution")} className="bl-tile bl-cautions" style={hue("caution")}>
+              <span className="bl-tile-name">{BUCKET_LABELS.caution}</span>
+              <strong>{money(now.caution)}</strong>
+              <span className="bl-tile-gap">{now.caution > 0 ? "versé, à récupérer" : now.caution < 0 ? "rendu ou retenu" : "pas encore versé"}</span>
+            </button>
+          </>
+        )}
       </div>
       <div className="bl-why">
         {why.map((b) => (
@@ -636,7 +647,7 @@ function Lines({ counted, waiting, flow, categories, day, bucket, category, titl
           const c = getCategory(e.kind, e.category, categories);
           // Between two accounts counted, nothing is won nor lost; nor with money that is not mine, wherever it goes.
           const parts = partsOf(e, counted);
-          const amount = waiting || e.kind === "passage" ? signedAmount(e) : bucket === "cote" ? parts.livret : bucket === "reste" ? parts.compte : bucket === "autres" ? parts.autres : parts.compte + parts.livret;
+          const amount = waiting || e.kind === "passage" ? signedAmount(e) : bucket === "cote" ? parts.livret : bucket === "reste" ? parts.compte : bucket === "autres" ? parts.autres : bucket === "caution" ? parts.caution : parts.compte + parts.livret + parts.caution;
           const moved = amount === 0 || (isWhole(bucket) && !waiting && e.kind === "passage");
           return (
             <li key={e.id}>
@@ -678,7 +689,7 @@ function Months({ flows, month, bucket, wide, onOpen }: { flows: Flow[]; month: 
       title={bucket === "total" ? "Ton bilan, mois par mois" : `${BUCKET_LABELS[bucket]}, mois par mois`}
       aside={
         <span className="bl-soft">
-          {bucket === "total" && on ? `${monthName(shownMonth)} : livrets ${formatSigned(shown.cote)}, courants ${formatSigned(shown.reste)}` : `${formatSigned(sum)} sur ${rows.length} mois`}
+          {bucket === "total" && on ? `${monthName(shownMonth)} : livrets ${formatSigned(shown.cote)}, courants ${formatSigned(shown.reste)}${shown.caution ? `, cautions ${formatSigned(shown.caution)}` : ""}` : `${formatSigned(sum)} sur ${rows.length} mois`}
         </span>
       }
     >

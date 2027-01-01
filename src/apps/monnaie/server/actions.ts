@@ -10,7 +10,10 @@ import { planImport, resolveTarget, type ImportPlan } from "../import/plan";
 import { accountNamesOf, categoriesOf, MONTH_PATTERN, parseAmount, parseOptionalAmount, type AccountNames, type Categories, type Kind } from "../money";
 import {
   addEntry,
+  addDeposit,
   addGoal,
+  deleteDeposit,
+  settleDeposit,
   addSavingsAccount,
   deleteSavingsAccount,
   addValuation,
@@ -77,12 +80,15 @@ const entryFromForm = (formData: FormData) => ({
   pending: formData.get("pending") === "on",
   passing: formData.get("passing") === "on",
   passagePart: parseOptionalAmount(text(formData, "passagePart")),
+  deposit: text(formData, "deposit"),
+  depositPart: parseOptionalAmount(text(formData, "depositPart")),
+  depositFor: text(formData, "depositFor"),
 });
 
 export async function saveEntry(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = text(formData, "id");
   const input = entryFromForm(formData);
-  if (input.amount === undefined || input.passagePart === undefined) return { error: "Montant invalide (ex : 12,50)." };
+  if (input.amount === undefined || input.passagePart === undefined || input.depositPart === undefined) return { error: "Montant invalide (ex : 12,50)." };
   // "Toutes les lignes de ce libellé": same type and category everywhere, and for the next imports.
   if (id && formData.get("applyAll") === "on") {
     let changed = 0;
@@ -261,6 +267,30 @@ export async function removeCurrentAccount(id: string) {
 
 export async function removeSavingsAccount(id: string) {
   await deleteSavingsAccount(id);
+  refresh();
+}
+
+/** A new caution; no amount when the line that paid it is already there. */
+export async function createDeposit(_prev: FormState, formData: FormData): Promise<FormState> {
+  const amount = parseOptionalAmount(text(formData, "amount"));
+  if (amount === undefined) return { error: "Montant invalide (ex : 600)." };
+  return attempt(
+    () => addDeposit({ name: text(formData, "name"), emoji: text(formData, "emoji"), amount: amount || undefined, date: text(formData, "date"), account: text(formData, "account") }),
+    amount ? "Caution ajoutée." : "Caution ajoutée : passe maintenant sa ligne en type Caution.",
+  );
+}
+
+/** What came back of a caution, and what was kept. */
+export async function returnDeposit(id: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const returned = parseOptionalAmount(text(formData, "returned"));
+  const kept = parseOptionalAmount(text(formData, "kept"));
+  if (returned === undefined || kept === undefined) return { error: "Montant invalide (ex : 450,50)." };
+  return attempt(() => settleDeposit(id, { returned, kept, date: text(formData, "date"), account: text(formData, "account") }), "C'est noté.");
+}
+
+/** Offered only for a caution without lines (the store refuses otherwise). */
+export async function removeDeposit(id: string) {
+  await deleteDeposit(id);
   refresh();
 }
 

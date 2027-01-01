@@ -122,12 +122,15 @@ Montants en **centimes** (entiers).
 | Méthode | Route | Rôle |
 | --- | --- | --- |
 | GET | `/entries` (`?month=AAAA-MM`, `?kind=income\|expense`) | Lignes, les plus récentes d'abord |
-| POST | `/entries` | Ajoute une ligne : `{ kind, amount, label, category, date, note?, regret?, pending? }` (`pending` : en cours à la banque). `passing: true` : virement de livret avec de l'argent d'autrui. `passagePart` (centimes) : part d'une dépense ou charge payée avec de l'argent de passage. `kind` : `income`, `expense` (plaisir), `charge` (loyer, énergie…) `savings` (livret, `category` = `depot` ou `retrait`), `passage` (argent d'autrui, `category` = `recu` ou `paye`) ou `debt` (`person` requis, `category` = `dette`, `rembourse`, `pret` ou `recu`) |
+| POST | `/entries` | Ajoute une ligne : `{ kind, amount, label, category, date, note?, regret?, pending? }` (`pending` : en cours à la banque). `passing: true` : virement de livret avec de l'argent d'autrui. `passagePart` (centimes) : part d'une dépense ou charge payée avec de l'argent de passage. `kind` : `income`, `expense` (plaisir), `charge` (loyer, énergie…) `savings` (livret, `category` = `depot` ou `retrait`), `passage` (argent d'autrui, `category` = `recu` ou `paye`) `deposit` (caution : `deposit` = son id, `category` = `versee` ou `rendue`) ou `debt` (`person` requis, `category` = `dette`, `rembourse`, `pret` ou `recu`) |
 | PATCH | `/entries/:id` | Modifie une ligne : seuls les champs envoyés changent, puis la ligne est revalidée |
 | DELETE | `/entries/:id` | Supprime une ligne |
 | GET | `/months/:month` | Bilan du mois : encaissé, charges, cramé, livret (net et solde), reste, budget, par catégorie |
 | GET, POST | `/valuations` | Valeurs pointées d'un livret suivi à la main (ex. le bot) : `{ livret, date, value }`. Une par jour |
 | DELETE | `/valuations/:id` | Supprime une valeur pointée |
+| GET, POST | `/deposits` | Cautions, avec versé, rendu, retenu et reste à récupérer. Ajout : `{ name, emoji?, amount?, date?, account? }` |
+| POST | `/deposits/:id/return` | Rend une caution, en tout ou partie : `{ returned?, kept?, date, account? }`. `kept` devient une charge |
+| DELETE | `/deposits/:id` | Supprime une caution sans ligne |
 | GET | `/export.csv` | Toutes les lignes en CSV |
 | GET | `/backup.json` | Sauvegarde complète. L'en-tête `ETag` donne sa version |
 | PUT | `/backup.json` | Remplace toute la base. `If-Match: <ETag lu>` obligatoire (428 sans, 412 si la base a changé depuis). L'ancienne base est gardée dans `data/monnaie/ledger.before-restore-*.json` |
@@ -148,7 +151,7 @@ Serveur MCP (Streamable HTTP, sans état) pour qu'un assistant (ChatGPT, Claude)
 
 | Outil | Rôle |
 | --- | --- |
-| `monnaie_overview` | Soldes des comptes et livrets, objectifs, dettes, budgets, récurrents, catégories |
+| `monnaie_overview` | Soldes des comptes et livrets, objectifs, dettes, cautions, budgets, récurrents, catégories |
 | `monnaie_entries` | Lignes filtrées (`from`, `to`, `kinds`, `category`, `account`, `livret`, `text`, `person`, `minAmount`, `maxAmount`, `regret`), tri `date` ou `amount`, pagination |
 | `monnaie_stats` | Mêmes filtres : totaux par mois, par catégorie, par libellé |
 | `monnaie_cashflow` | Par mois : revenus, plaisir, charges, épargne, taux d'épargne |
@@ -199,12 +202,13 @@ Suivi de l'argent : ce que je gagne, mes charges (loyer, énergie, assurances…
 | `import/` | Lecture des exports bancaires et suggestions de catégorie |
 | `ui/` | Écrans : mois, année, lignes, objectifs, réglages (import compris) ; DA « Blocs » décrite dans `docs/monnaie-da-blocs.md` |
 
-- **Page du mois** (`ui/blocs/`) : le bilan du mois = livrets + comptes courants, puis ce qui l'explique (entré, charges, plaisir, dettes) ; la tuile choisie filtre la courbe, les postes, le calendrier, les lignes et les 12 mois. Le point de fin de mois se glisse pour tester un rythme de dépense. ⌘K cherche un mois, une page ou une ligne des 15 derniers mois. Thème clair ou sombre gardé dans un cookie.
+- **Page du mois** (`ui/blocs/`) : le bilan du mois = livrets + comptes courants (+ cautions, les mois où il y en a), puis ce qui l'explique (entré, charges, plaisir, dettes) ; la tuile choisie filtre la courbe, les postes, le calendrier, les lignes et les 12 mois. Le point de fin de mois se glisse pour tester un rythme de dépense. ⌘K cherche un mois, une page ou une ligne des 15 derniers mois. Thème clair ou sombre gardé dans un cookie.
 - **Pages** : `/apps/monnaie` (le mois, ◀ ▶ sans changer l'URL), `/annee`, `/epargne`, `/lignes`, `/objectifs`, `/reglages` avec ses onglets `/reglages/import`, `/categories`, `/recurrents`, `/pointages`, `/donnees`.
 - **Épargne** (`/epargne`) : les livrets et comptes pro d'un mois (◀ ▶), leur niveau jour par jour, les mouvements (virements, intérêts, compte pro) et l'année autour.
 - **En cours** (`pending`) : une opération vue à la banque mais pas encore passée. Elle compte tout de suite dans le bilan et le solde ; à l'import suivant, `settledBy` (`import/plan.ts`) la reconnaît (même montant à quelques jours près, ou même libellé) et lui donne la date et le montant définitifs.
 - **Comptes comptés** : sur les tuiles Livrets et Comptes courants du mois, le bouton de réglage choisit les comptes additionnés (gardé dans `counted`). Toute la page du mois suit ; les virements avec les comptes laissés de côté ont leur propre ligne, « Tes autres comptes ».
 - **De passage** : de l'argent reçu d'avance pour quelqu'un, puis dépensé pour lui. Le solde du compte bouge, aucun total ne le compte ; la page du mois rappelle ce qui reste à dépenser. Un virement de livret peut être « de passage » (`passing`) : le solde du livret bouge, « mis de côté » non. Un paiement fait en partie avec cet argent se sépare en deux lignes (`passagePart`) : la part de passage, et le reste, seul compté comme dépense.
+- **Cautions** (`deposits`, page Épargne) : de l'argent à moi, chez quelqu'un d'autre. Versée ou rendue, une caution ne compte ni comme dépense ni comme revenu ; elle est une troisième place dans le bilan du mois et un niveau de « Tous tes comptes ». La part retenue est une charge qui porte l'id de la caution (`deposit`) : dépensée, sans que le compte bouge. Un paiement qui mélange loyer et caution se sépare en deux lignes (`depositPart`, `depositFor`).
 - **Lignes** : toutes les lignes, filtrées (texte, catégorie, période), triées, en liste ou groupées par libellé. Sélection (clic, Maj+clic, ⌘A) puis actions groupées : renommer, reclasser, regret, supprimer. « Retenir pour l'import » met aussi à jour les règles d'import.
 - **Import bancaire** (`import/`, Réglages > Import) : `banks.ts` reconnaît l'export (Caisse d'Épargne compte ou livret, Revolut perso ou Pro, Crédit Mutuel) et le compte visé. `plan.ts` classe chaque opération : déjà là (même `importId`, stable d'un export à l'autre), rattachée (l'autre côté d'un virement déjà noté depuis un autre compte) ou nouvelle, avec une suggestion de `suggest.ts` (règles, puis l'historique du même libellé bancaire, puis la banque ou le nom du commerçant). La page de récap montre les totaux, le contrôle du solde (contre le solde du relevé, ou les pointages pour le compte principal) et toutes les lignes à modifier ; corriger une ligne crée une règle.
 - **Comptes** (Réglages > Comptes) : le compte courant principal (solde d'après les pointages), d'autres comptes courants (Revolut, Crédit Mutuel…, solde = somme de leurs lignes) dont les comptes pro, hors des stats perso. Chaque ligne a son compte ; un « virement interne » entre deux comptes n'est ni une dépense ni un revenu. La page Année montre le niveau de chaque compte à la fin de chaque mois.

@@ -65,6 +65,10 @@ button.bl-tile:active { transform: scale(0.985); }
 .bl-sum .bl-tile { min-width: 0; height: 11rem; }
 .bl-sum .bl-tile[data-lead] strong { font-size: 4rem; }
 .bl-verdict { padding: 0.125rem 0.75rem; border-radius: 99px; background: rgb(16 16 19 / 0.14); }
+/* A month with a caution paid or given back has a third place for the money. */
+.bl-sum[data-cautions] { grid-template-columns: minmax(0, 1.7fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); }
+.bl-sum[data-cautions] .bl-tile[data-lead] strong { font-size: 3rem; } .bl-sum[data-cautions] .bl-tile strong { font-size: 1.75rem; }
+.bl-sum[data-cautions] .bl-tile-gap { white-space: normal; }
 /* A tile that adds up the accounts chosen, and the button to choose them. */
 .bl-counted { position: relative; min-width: 0; }
 .bl-counted > .bl-tile { width: 100%; }
@@ -240,7 +244,9 @@ button.bl-tile:active { transform: scale(0.985); }
   .bl-tile[data-lead], .bl-tiles--wrap .bl-tile[data-lead] { min-width: 100%; }
   .bl-tile strong { font-size: 1.625rem; }
   .bl-sum { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.5rem; margin-bottom: 0.5rem; }
-  .bl-sum > span:first-of-type { display: none; }
+  .bl-sum[data-cautions] { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .bl-sum > span:first-of-type, .bl-sum > span:has(+ .bl-cautions) { display: none; }
+  .bl-sum .bl-cautions { grid-column: 1 / -1; }
   .bl-sum > span { font-size: 1.25rem; }
   .bl-sum .bl-tile { height: 7.5rem; } .bl-sum .bl-tile[data-lead] { grid-column: 1 / -1; height: 9rem; }
   .bl-sum .bl-tile strong { font-size: 1.4375rem; }

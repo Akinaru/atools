@@ -13,8 +13,9 @@ export type KeptDetails = {
   spent: Cents;
   debtFlow: Cents;
   kept: Cents;
-  /** Where it is: put on the livrets, left on the current accounts. */
+  /** Where it is: put on the livrets, in cautions, left on the current accounts. */
   saved: Cents;
+  deposited: Cents;
   left: Cents;
   /** Effect of each person's debts on my accounts, biggest first. */
   people: { person: string; flow: Cents }[];
@@ -57,6 +58,7 @@ export function KeptTile({ year, details, aside, children }: { year: number; det
 
           <Sum title="Où c'est allé" total={[label, kept]}>
             <Row label="Sur tes livrets" value={details.saved} />
+            {details.deposited !== 0 && <Row label="En cautions" value={details.deposited} />}
             <Row label="Sur tes comptes courants" value={details.left} />
           </Sum>
 

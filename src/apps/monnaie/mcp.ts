@@ -7,6 +7,7 @@ import {
   accountOf,
   categoriesOf,
   debtBalances,
+  depositStatuses,
   getCategory,
   interestDelta,
   KIND_LABELS,
@@ -44,7 +45,7 @@ const FILTER_SCHEMA = {
   kinds: {
     type: "array",
     items: { type: "string", enum: KINDS },
-    description: "Types de lignes : income (revenu), expense (dépense plaisir), charge (charge nécessaire), savings (mouvement de livret), debt, transfer (virement interne), passage (argent d'autrui qui ne fait que passer : hors de tous les totaux)",
+    description: "Types de lignes : income (revenu), expense (dépense plaisir), charge (charge nécessaire), savings (mouvement de livret), debt, transfer (virement interne), passage (argent d'autrui qui ne fait que passer : hors de tous les totaux), deposit (caution versée ou rendue : ni dépense ni revenu)",
   },
   category: { type: "string", description: "Id de catégorie (voir monnaie_overview > categories)" },
   account: { type: "string", description: "Id d'un compte courant (voir monnaie_overview)" },
@@ -127,6 +128,7 @@ function lineOf(e: Entry, ledger: Ledger) {
     ...(e.person ? { person: e.person } : {}),
     account: names.get(accountOf(e)) ?? accountOf(e),
     ...(e.to ? { to: names.get(e.to) ?? e.to } : {}),
+    ...(e.deposit ? { deposit: ledger.deposits.find((d) => d.id === e.deposit)?.name ?? e.deposit } : {}),
     ...(e.livret ? { livret: names.get(e.livret) ?? e.livret } : {}),
   };
 }
@@ -137,7 +139,7 @@ const TOOLS: Tool[] = [
   {
     name: "monnaie_overview",
     description:
-      "À appeler en premier. Vue d'ensemble des finances : comptes courants et livrets avec leur solde (calculé depuis les lignes, peut différer de la banque de quelques jours), objectifs d'épargne, dettes, budgets, abonnements récurrents, catégories disponibles (avec leurs ids pour les filtres), période couverte. Montants en euros.",
+      "À appeler en premier. Vue d'ensemble des finances : comptes courants et livrets avec leur solde (calculé depuis les lignes, peut différer de la banque de quelques jours), objectifs d'épargne, dettes, cautions, budgets, abonnements récurrents, catégories disponibles (avec leurs ids pour les filtres), période couverte. Montants en euros.",
     inputSchema: { type: "object", properties: {} },
     run: async () => {
       const ledger = await readLedger();
@@ -163,6 +165,8 @@ const TOOLS: Tool[] = [
         })),
         goals: ledger.goals.map((g) => ({ name: g.name, target: eur(g.target), saved: eur(g.saved) })),
         debts: debtBalances(ledger.entries).filter((d) => d.iOwe || d.owesMe).map((d) => ({ person: d.person, iOwe: eur(d.iOwe), owesMe: eur(d.owesMe) })),
+        // Still my money, held by someone else; what they kept is also a charge.
+        deposits: depositStatuses(ledger).map((d) => ({ name: d.name, paid: eur(d.paid), returned: eur(d.returned), kept: eur(d.kept), stillHeld: eur(d.held), paidOn: d.lines[0]?.date ?? null })),
         monthlyBudgetForPlaisir: eur(ledger.settings.monthlyBudget),
         categoryBudgets: Object.fromEntries(Object.entries(ledger.categoryBudgets).map(([id, cents]) => [id, eur(cents)])),
         recurring: ledger.recurring.map((r) => ({ kind: r.kind, label: r.label, amount: eur(r.amount), dayOfMonth: r.day })),

@@ -16,7 +16,7 @@ type Draft = {
   category: string;
   label: string;
   person: string;
-  /** Transfer: my other account. Savings on a current account: the livret. Other kinds: the account it belongs to (via). */
+  /** Transfer: my other account. Savings on a current account: the livret. Caution: which one. Other kinds: the account it belongs to (via). */
   other: string;
   /** Learn a rule from this row (set as soon as the user changes something). */
   remember: boolean;
@@ -190,6 +190,7 @@ function Review({ preview }: { preview: Required<PreviewState> }) {
           };
           if (isLivret) return { ...base, account: d.row.suggestion.account ?? MAIN_ACCOUNT.id };
           if (d.kind === "transfer") return { ...base, account: out ? targetId : d.other, to: out ? d.other : targetId };
+          if (d.kind === "deposit") return { ...base, deposit: d.other };
           if (d.kind === "savings") return { ...base, account: targetId, livret: d.other || undefined };
           return { ...base, via: d.other && d.other !== targetId ? d.other : undefined };
         }),
@@ -452,7 +453,7 @@ function ReviewRow({
   onChange: (patch: Partial<Draft>, sameLabel?: boolean) => void;
 }) {
   const off = d.action === "ignore";
-  const kinds: Kind[] = isLivret ? ["savings"] : (Object.keys(KIND_LABELS) as Kind[]);
+  const kinds: Kind[] = isLivret ? ["savings"] : (Object.keys(KIND_LABELS) as Kind[]).filter((k) => k !== "deposit" || names.deposits.length > 0);
   const categories = isLivret ? all.savings : all[d.kind];
   const others = names.accounts.filter((a) => a.id !== targetId).map((a) => ({ value: a.id, label: a.name, emoji: a.emoji }));
   return (
@@ -488,7 +489,7 @@ function ReviewRow({
           size="sm"
           value={d.kind}
           disabled={off || isLivret}
-          onChange={(v) => onChange({ kind: v as Kind, category: v === "passage" && d.row.amount < 0 ? "paye" : all[v as Kind][0].id, other: "" })}
+          onChange={(v) => onChange({ kind: v as Kind, category: v === "passage" && d.row.amount < 0 ? "paye" : v === "deposit" && d.row.amount > 0 ? "rendue" : all[v as Kind][0].id, other: v === "deposit" ? names.deposits[0].id : "" })}
           options={kindOptions(kinds)}
         />
         <Picker
@@ -523,6 +524,15 @@ function ReviewRow({
             disabled={off}
             onChange={(v) => onChange({ other: v })}
             options={names.livrets.map((a) => ({ value: a.id, label: a.name, emoji: a.emoji }))}
+          />
+        ) : d.kind === "deposit" ? (
+          <Picker
+            ariaLabel="Caution"
+            size="sm"
+            value={d.other}
+            disabled={off}
+            onChange={(v) => onChange({ other: v })}
+            options={names.deposits.map((a) => ({ value: a.id, label: a.name, emoji: a.emoji }))}
           />
         ) : !isLivret && (d.kind === "income" || d.kind === "expense" || d.kind === "charge") && others.length > 0 ? (
           <Picker
